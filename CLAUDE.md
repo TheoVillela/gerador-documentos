@@ -26,6 +26,8 @@ Node 24 / npm 11 (o npm 10 quebra ao instalar o Vitest).
 - `npm test` · `npm run lint` · `npm run format` · `npm run typecheck` · `npm run build`
 - `npm run check`: lint + formatação + tipos + testes (o mesmo que o CI). **Rode antes de dar a tarefa por terminada.**
 - `npm run cf-typegen`: regenera `worker-configuration.d.ts` depois de mudar o `wrangler.jsonc`
+- Banco: mudou `src/db/schema.ts` → `npm run db:generate -- --name <descricao>` (cria a migration; nunca edite migrations já commitadas) → `npm run db:migrate:local`
+- Testes: projeto `unit` (rápido) e `integration` (D1 real via `getPlatformProxy`; helper `createTestD1()` em `tests/integration/helpers/d1.ts`). Só um: `npx vitest run --project unit`
 - Deploy de staging: automático no push da `main` (GitHub Actions). O ambiente é escolhido no build: `CLOUDFLARE_ENV=staging npm run build && npx wrangler deploy --config dist/server/wrangler.json`
 - Testes de API: `api.request('/api/...')` direto no app Hono, sem subir servidor.
 

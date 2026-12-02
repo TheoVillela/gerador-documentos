@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // Configuração de PRODUÇÃO no topo; staging em "env.staging".
-  // Bindings de D1 e R2 entram nas tarefas de banco e de PDF (cada ambiente com os seus).
+  // Bindings (D1, R2) não são herdados: cada ambiente declara os seus.
   "name": "gerador-documentos",
   "main": "./src/worker.ts",
   "compatibility_date": "2026-11-29",
@@ -11,10 +11,26 @@
     // 06:00 UTC = 03:00 em Brasília. Limpeza diária (LGPD).
     "crons": ["0 6 * * *"],
   },
+  // Sem "database_id": o Wrangler cria o banco no primeiro deploy (provisionamento automático).
+  // Localmente, o `npm run dev` usa um SQLite em .wrangler/.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gerador-documentos",
+      "migrations_dir": "src/db/migrations",
+    },
+  ],
   "env": {
     "staging": {
       "name": "gerador-documentos-staging",
       "triggers": { "crons": ["0 6 * * *"] },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "gerador-documentos-staging",
+          "migrations_dir": "src/db/migrations",
+        },
+      ],
     },
   },
 }

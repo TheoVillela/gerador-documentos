@@ -195,9 +195,11 @@ Hono e Astro rodam em Node, Bun, Vercel ou VPS. O R2 é compatível com a API do
 ## 10. Decisões tomadas
 - Front com **Astro** mantido (Next.js considerado por empregabilidade e descartado; o aprendizado de componentes React nas ilhas e de TypeScript transfere).
 - Tudo na Cloudflare, com 3 ambientes: local, staging e produção.
-- **Setup (02/12/2026), versões:** Astro 7, `@astrojs/cloudflare` 14, Hono 4, Zod 4, Wrangler 4, TypeScript 6, Vitest 4 (não o 5, porque o `@cloudflare/vitest-pool-workers` ainda exige Vitest 4), ESLint 10. Node 24 / npm 11.
+- **Setup (02/12/2026), versões:** Astro 7, `@astrojs/cloudflare` 14, Hono 4, Zod 4, Wrangler 4, TypeScript 6, Vitest 4 (o 5 já existe; reavaliar a atualização quando for conveniente), ESLint 10. Node 24 / npm 11.
 - **Entrada própria do Worker (`src/worker.ts`)** em vez do `src/fetch.ts` do Astro 7: `/api/*` vai direto para o Hono e o resto para o handler do Astro. Assim a API é testável sozinha (`api.request(...)`) e o mesmo arquivo exporta o `scheduled()` do cron, que o handler padrão do Astro não tem.
 - **`output: 'server'`** no Astro: com tudo estático, o adapter gera um deploy só de arquivos e descarta o Worker (e com ele a API e o cron). Páginas de SEO usam `export const prerender = true`.
+- **Testes de integração com `getPlatformProxy()` do wrangler, e não com `@cloudflare/vitest-pool-workers` (T01, 02/12/2026).** A versão mais nova do pool-workers (0.23.0, out/2026) fixa wrangler 4.124 e um miniflare *alpha* de agosto, o que trazia vulnerabilidades altas (undici, sharp) e uma segunda cópia do runtime. O `getPlatformProxy()` dá um D1 de verdade (SQLite no workerd local, em memória) sem dependência nova. **Limitação:** só os bindings rodam no workerd; o código do teste roda no Node e fala com o D1 por um proxy. Por isso `src/infra` não deve usar módulos `node:*`. Se precisarmos testar o Worker inteiro no runtime real, reavaliamos o pool-workers.
+- **Override do esbuild no drizzle-kit (T01):** o `drizzle-kit` 0.31 traz o `@esbuild-kit` (descontinuado) com esbuild 0.18, que tem um alerta de segurança. O `overrides` no `package.json` força esbuild ^0.25.12 nesse caminho. Remover quando o drizzle-kit 1.0 sair da fase RC.
 - **Sessões do Astro desligadas (`session: false`) e `imageService: 'passthrough'`**: evita criar um KV `SESSION` e um binding de Cloudflare Images que não usamos.
 
 ## 11. Em aberto (decidir junto)

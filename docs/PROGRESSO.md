@@ -8,11 +8,14 @@ Atualize este arquivo no fim de cada sessão.
 - [x] 3. Repositório: Astro + Hono + Worker, lint, Prettier, Vitest, CI, README (concluído em 02/12/2026). GitHub: `TheoVillela/gerador-documentos`, CI #1 verde.
 - [x] 4. CLAUDE.md do projeto (atualizado com os comandos reais em 02/12/2026)
 - [x] 5. Subagentes em `.claude/agents/`: code-reviewer, test-engineer, security-reviewer (02/12/2026; ciclo de uso descrito no CLAUDE.md)
-- [ ] 6. Backlog do MVP → `docs/backlog.md` (aguarda aprovação)
-- [ ] 7. Ciclo de trabalho por tarefa
+- [x] 6. Backlog do MVP → `docs/backlog.md` (aprovado em 02/12/2026; 21 tarefas em 5 marcos)
+- [ ] 7. Ciclo de trabalho por tarefa (em andamento)
+
+## Tarefas do backlog
+- [x] T01. Banco de dados: D1 + Drizzle (02/12/2026). Schema `orders`/`payments` com UNIQUE, FK, CHECKs e índices; migration `0000_init`; 14 testes de integração em D1 real. Code review: aprovado com ressalvas (documentação), corrigidas. Desvio: `getPlatformProxy` no lugar do pool-workers (ver `architecture.md`, seção 10).
 
 ## Próximo passo
-**Etapa 6: backlog do MVP** → `docs/backlog.md`, para aprovação do Theo antes de começar a codar.
+**T02. Domínio: pedido, token e interfaces.** Inclui mover as listas de status de `src/db/schema.ts` para `src/domain` (TODO no schema).
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.

@@ -1,0 +1,253 @@
+# Backlog do MVP
+
+> Etapa 6 da skill `novo-projeto`. Status: **APROVADO em 02/12/2026**.
+> Base: `docs/ideia.md` e `docs/architecture.md`.
+
+## Como ler
+- As tarefas estão **na ordem de execução**. Cada uma termina com o sistema funcionando e o CI verde.
+- **Tamanho:** P (uma sessão), M (duas ou três sessões), G (várias sessões; pode ser quebrada).
+- **Ciclo de toda tarefa** (ver `CLAUDE.md`): implementar → `test-engineer` → `npm run check` → `code-reviewer` → `security-reviewer` (quando marcado 🔒) → corrigir → commit → atualizar `PROGRESSO.md`.
+- **Dependência nova** só entra na tarefa que a lista, com a justificativa escrita aqui.
+- "Definição de MVP no ar" = a pessoa gera, paga e baixa os 4 documentos em produção, sem conta.
+
+## Marcos
+| Marco | Resultado | Tarefas |
+|---|---|---|
+| M1. Fundação | Banco, storage e domínio prontos; staging no ar | T01–T04 |
+| M2. Documento | Recibo gerado em PDF com marca d'água | T05–T07 |
+| M3. Pedido | Formulário → pedido → prévia, no navegador | T08–T11 |
+| M4. Pagamento e entrega | Pix em sandbox → PDF final → download e e-mail | T12–T15 |
+| M5. Lançamento | 4 documentos, LGPD, segurança, e2e, produção | T16–T21 |
+
+---
+
+## M1. Fundação
+
+### T01. Banco de dados: D1 + Drizzle · M
+**Objetivo:** tabelas `orders` e `payments` (modelo da seção 3 da arquitetura) com migrations versionadas, rodando localmente.
+**Feito quando:**
+- Schema Drizzle em `src/db/schema.ts`, migration gerada em `src/db/migrations/`.
+- Binding `DB` no `wrangler.jsonc` (local; staging entra na T04). `npm run cf-typegen` atualizado.
+- Restrições no banco: `token_hash` UNIQUE, `payments.provider_ref` UNIQUE (base da idempotência), FK `payments.order_id`, índice em `orders.expires_at`.
+- Scripts `db:generate` e `db:migrate:local` no `package.json`.
+- Testes de integração rodando no runtime real dos Workers (`tests/integration/`), com um teste que aplica as migrations e insere um pedido.
+**Dependências novas:** `drizzle-orm` (ORM com tipos, roda no Worker), `drizzle-kit` (dev: gera migrations), `@cloudflare/vitest-pool-workers` (dev) **substituído na execução** por `getPlatformProxy()` do wrangler, sem dependência nova (ver `architecture.md`, seção 10).
+**Conceito:** migrations versionadas; restrições no banco como última linha de defesa.
+
+### T02. Domínio: pedido, token e interfaces · M
+**Objetivo:** as regras centrais em `src/domain`, sem Cloudflare, 100% testadas.
+**Feito quando:**
+- `token.ts`: gera token de 32 bytes (`crypto.getRandomValues`), codifica em base64url, calcula o hash SHA-256.
+- `orders.ts`: máquina de estados `draft → awaiting_payment → paid → delivered` (e `expired`), com transições inválidas rejeitadas; cálculo de `expires_at` (30 dias).
+- Interfaces (portas): `OrderRepository`, `FileStorage`, `Mailer`, `PaymentProvider`, `Clock`.
+- Testes de unidade para todas as transições, para o token e para o prazo (com relógio falso).
+**Conceito:** máquina de estados; *ports and adapters*; injeção de dependência. 🔒
+
+### T03. Adaptadores Cloudflare: D1, R2 e health · M
+**Objetivo:** implementar as portas em `src/infra` e ligar na API.
+**Feito quando:**
+- `D1OrderRepository` (Drizzle) e `R2FileStorage` implementam as interfaces da T02.
+- Binding `FILES` (R2) no `wrangler.jsonc`.
+- `GET /api/health` checa D1 e R2 e responde 200, ou 503 com o componente que falhou (sem detalhes internos).
+- Montagem das dependências num único lugar (ex.: `src/api/deps.ts`), para os testes trocarem por fakes.
+- Testes de integração dos repositórios; testes da rota de health com fakes.
+**Conceito:** composição de dependências (*composition root*).
+
+### T04. Staging na Cloudflare · P
+**Objetivo:** primeiro deploy automático em staging.
+**Feito quando:**
+- Conta Cloudflare criada; D1 `gerador-documentos-staging` e bucket R2 de staging criados e configurados em `env.staging`.
+- Variável `CLOUDFLARE_ACCOUNT_ID` e segredo `CLOUDFLARE_API_TOKEN` (permissões mínimas) no GitHub, no ambiente `staging`.
+- CI roda as migrations do D1 de staging antes do deploy.
+- O D1 de staging já está declarado no `wrangler.jsonc` (T01) sem `database_id`: criar o banco antes (`wrangler d1 create gerador-documentos-staging`) e gravar o id, ou confirmar que `wrangler d1 migrations apply DB --env staging --remote` funciona com o provisionamento automático.
+- `https://<staging>/api/health` responde 200. Monitor do UptimeRobot apontado para ele.
+**Conceito:** ambientes isolados; princípio do menor privilégio em tokens. 🔒
+
+---
+
+## M2. Documento
+
+### T05. Sistema de templates e validadores brasileiros · M
+**Objetivo:** o "contrato" de um documento e o registro, sem nenhum documento específico no núcleo.
+**Feito quando:**
+- Tipo `DocumentTemplate` (`meta`, `schema`, `render`) e `src/templates/index.ts` (registro por `id` e `version`).
+- Validadores Zod reutilizáveis em `src/domain/validation/`: CPF, CNPJ (dígito verificador), CEP, valor em centavos, data, texto com tamanho máximo e caracteres permitidos.
+- Metadados do campo para gerar o formulário: rótulo, tipo, máscara, ajuda.
+- Testes com CPFs/CNPJs válidos e inválidos (fictícios) e limites de tamanho.
+**Conceito:** *open/closed principle*; validação única cliente/servidor.
+
+### T06. Motor de PDF · M
+**Objetivo:** helpers de `pdf-lib` para escrever documentos A4 bonitos e seguros.
+**Feito quando:**
+- Fonte com suporte completo a português embutida (com subset, para o PDF ficar leve).
+- Helpers: título, parágrafo com quebra de linha automática, campos rotulados, assinatura, rodapé com aviso jurídico ("modelo de documento, não substitui orientação jurídica").
+- Marca d'água diagonal repetida em todas as páginas da prévia.
+- Texto do usuário tratado como texto puro (sem quebra de layout com textos longos, quebras de linha ou caracteres estranhos).
+- **Medição de CPU** gerando um PDF no Worker local; resultado anotado em `architecture.md` (decide se precisamos do Workers Paid).
+- Testes: o PDF gerado abre, tem N páginas, contém os textos esperados; a prévia tem a marca d'água e o final não.
+**Dependências novas:** `pdf-lib` (gera PDF em JS puro, já aprovado na arquitetura), `@pdf-lib/fontkit` (necessário para embutir fonte TTF com acentos).
+**Conceito:** medir antes de otimizar; limites de CPU no serverless. 🔒
+
+### T07. Template: recibo · P
+**Objetivo:** o primeiro documento de ponta a ponta no motor.
+**Feito quando:**
+- `src/templates/recibo/` com `meta.ts` (nome, slug, preço, versão 1), `schema.ts` e `render.ts`.
+- Valor por extenso em reais ("R$ 150,00 (cento e cinquenta reais)") com testes de casos difíceis (centavos, mil, milhão, zero).
+- Teste "snapshot" do texto do recibo gerado com dados fictícios.
+**Conceito:** testes de caracterização (snapshot) com cuidado.
+
+---
+
+## M3. Pedido
+
+### T08. API: criar e consultar pedido · M
+**Objetivo:** `POST /api/orders` e `GET /api/orders/:token`.
+**Feito quando:**
+- `POST` valida `template_id` + dados com o schema do template, verifica o Turnstile **no servidor**, cria o pedido `draft` com `template_version` e preço, devolve o token (uma única vez).
+- `GET` devolve só o status e o que a tela precisa (sem dados pessoais desnecessários). Token desconhecido → 404.
+- Limite de tamanho do corpo da requisição; erros em JSON `{ error: '<codigo>' }`.
+- Segredo `TURNSTILE_SECRET_KEY` (chave de teste local).
+- Testes da API com fakes: dados inválidos, Turnstile recusado, token errado, sucesso.
+**Conceito:** nunca confiar no cliente; respostas que não revelam existência de recursos. 🔒
+
+### T09. API: prévia com marca d'água · P
+**Objetivo:** `GET /api/orders/:token/preview` devolve o PDF com marca d'água.
+**Feito quando:**
+- Só funciona com token válido; cabeçalhos `Content-Type`, `Content-Disposition: inline`, `Cache-Control: no-store`.
+- Prévia nunca é salva no R2 (gerada sob demanda).
+- Testes: token errado → 404; PDF retornado tem marca d'água.
+**Conceito:** cabeçalhos de cache para conteúdo privado. 🔒
+
+### T10. Protótipo das telas · P
+**Objetivo:** decidir o visual antes de codar o front (item em aberto).
+**Feito quando:**
+- Protótipo de: página inicial, página do documento com formulário, prévia, tela do Pix (QR Code + aguardando), tela de download.
+- Direção visual decidida: cores, tipografia, tom de voz. Mobile primeiro.
+- Nome provisório do site escolhido (o domínio pode esperar a T21).
+**Conceito:** validar o design antes de investir em código.
+
+### T11. Front: página do recibo e formulário gerado · G
+**Objetivo:** a pessoa preenche o recibo no navegador e vê a prévia.
+**Feito quando:**
+- Layout base Astro com o visual da T10; página `/recibo` estática (`prerender = true`) com texto de SEO ("modelo de recibo").
+- Ilha React que monta o formulário a partir do schema/metadados do template, com máscaras (CPF, CEP, dinheiro) e as mesmas mensagens de erro do servidor.
+- Widget do Turnstile; envio cria o pedido e abre a prévia.
+- Acessível (rótulos, foco, erros anunciados) e funcionando bem no celular.
+- Testes de unidade do gerador de formulário.
+**Dependências novas:** nenhuma prevista (máscaras simples feitas à mão). Se surgir necessidade, justificar aqui.
+**Conceito:** ilhas (*islands architecture*); acessibilidade de formulários.
+
+---
+
+## M4. Pagamento e entrega
+
+### T12. Gateway Pix: escolha e checkout · G
+**Objetivo:** decidir o gateway e gerar a cobrança Pix em sandbox.
+**Feito quando:**
+- Comparativo Mercado Pago × Asaas (taxa por Pix, sandbox, qualidade do webhook e da assinatura, documentação, exigências de cadastro) anotado em `architecture.md` e decisão tomada.
+- Implementação de `PaymentProvider` em `src/infra/payments/` (chamadas HTTP com `fetch`, sem SDK se possível).
+- `POST /api/orders/:token/checkout`: cria a cobrança, grava em `payments` (`pending`), pedido vai para `awaiting_payment`, devolve QR Code e copia-e-cola. Chamada repetida reaproveita a cobrança pendente.
+- Tela do Pix com QR Code, botão copiar e prazo.
+- Testes com gateway falso; teste manual no sandbox.
+**Conceito:** isolar fornecedores atrás de interfaces; idempotência do lado do cliente. 🔒
+
+### T13. Webhook de pagamento · M
+**Objetivo:** confirmar o pagamento do jeito certo. É a tarefa mais crítica do projeto.
+**Feito quando:**
+- `POST /api/webhooks/pix` valida a assinatura (comparação em tempo constante), **consulta o status na API do gateway**, confere o valor com `price_cents` e só então marca `paid`.
+- Idempotente: o mesmo `provider_ref` processado duas vezes não faz nada na segunda (garantido pela restrição UNIQUE + transação).
+- Responde rápido ao gateway; o trabalho pesado (gerar PDF) vai para `waitUntil`.
+- Logs JSON do evento sem dados pessoais.
+- Testes: assinatura inválida, valor divergente, status não pago na API, webhook duplicado, webhook fora de ordem, sucesso.
+**Conceito:** webhooks, assinaturas HMAC, idempotência, *at-least-once delivery*. 🔒
+
+### T14. Entrega: PDF final e download · M
+**Objetivo:** após o pagamento, gerar o PDF final e liberar o download.
+**Feito quando:**
+- Ao virar `paid`: gera o PDF sem marca d'água com a `template_version` do pedido, salva no R2 com chave não adivinhável, status `delivered`.
+- `GET /api/orders/:token/download` só funciona em `delivered`; `Content-Disposition: attachment`; `Cache-Control: no-store`.
+- Se a geração falhar, o pedido fica `paid` e pode ser regerado (rota de retry ou no próximo acesso), sem cobrar de novo.
+- Tela consulta o status a cada poucos segundos e libera "Baixar".
+- Testes do fluxo `paid → delivered`, de falha na geração e de acesso negado antes do pagamento.
+**Conceito:** tolerância a falhas; "a pessoa pagou e não recebeu" é o pior erro possível. 🔒
+
+### T15. E-mail com o link · P
+**Objetivo:** mandar o link de download por e-mail.
+**Feito quando:**
+- `Mailer` implementado com a API HTTP do Resend via `fetch`; segredo `RESEND_API_KEY`.
+- E-mail simples em texto + HTML, com o link (com token) e sem dados do documento.
+- Falha no e-mail não impede o download; fica logada.
+- Domínio de envio verificado no Resend (SPF/DKIM) quando o domínio existir (T21); até lá, remetente de teste.
+- Testes com `Mailer` falso.
+**Dependências novas:** nenhuma (API HTTP direta, sem o SDK do Resend).
+**Conceito:** entregabilidade de e-mail (SPF, DKIM). 🔒
+
+---
+
+## M5. Lançamento
+
+### T16. Templates: contrato de aluguel, declaração de residência e prestação de serviços · G (3 × P/M)
+**Objetivo:** os outros três documentos, cada um só com uma pasta nova em `src/templates/` e uma página.
+**Feito quando:**
+- Os três templates com schema, render, meta, página de SEO e testes, sem alterar o núcleo (se precisar, é sinal de falha no desenho da T05).
+- Texto de cada modelo baseado em fontes confiáveis e revisado pelo Theo (de preferência também por alguém da área jurídica antes do lançamento).
+- Cada um pode virar um commit/PR separado.
+**Conceito:** a prova do *open/closed*: documento novo sem mexer no núcleo.
+
+### T17. LGPD: limpeza automática e páginas legais · M
+**Objetivo:** cumprir o que prometemos sobre dados pessoais.
+**Feito quando:**
+- Cron diário apaga `form_data`, e-mail e o PDF no R2 dos pedidos vencidos (30 dias), mantendo só dados anônimos para métricas (status, template, valor, datas). Processa em lotes.
+- Pedidos `draft` abandonados expiram antes (ex.: 7 dias).
+- Páginas: política de privacidade, termos de uso e aviso jurídico, ligadas no rodapé e no formulário.
+- Testes com relógio falso: o que vence é apagado, o que não vence fica, o PDF some do R2.
+**Conceito:** minimização de dados e retenção. 🔒
+
+### T18. Endurecimento de segurança · M
+**Objetivo:** fechar o perímetro antes do lançamento.
+**Feito quando:**
+- Cabeçalhos em todas as respostas: CSP, `X-Content-Type-Options`, `Referrer-Policy: no-referrer` (protege o token na URL), `frame-ancestors 'none'`.
+- Regra de rate limiting da Cloudflare em `/api/orders` e `/api/orders/*/checkout`.
+- `npm audit` limpo em produção; `allowScripts` revisado.
+- Revisão completa do `security-reviewer` no projeto inteiro, achados corrigidos.
+**Conceito:** defesa em profundidade. 🔒
+
+### T19. Observabilidade e funil · P
+**Objetivo:** saber se está funcionando e se está vendendo.
+**Feito quando:**
+- Logger JSON único (`level`, `event`, `order_id`, `duration_ms`) usado em toda a API, com teste garantindo que não vaza campos pessoais.
+- Alerta: pedido `paid` sem virar `delivered` em 5 min (consulta no cron + e-mail para o Theo).
+- Consulta SQL do funil (criados → prévia → checkout → pagos → entregues, por dia) em `docs/`.
+**Conceito:** observabilidade; métricas de negócio vs. técnicas.
+
+### T20. Testes ponta a ponta · M
+**Objetivo:** provar o fluxo completo automaticamente.
+**Feito quando:**
+- Playwright configurado; e2e do recibo: preencher → prévia → Pix (sandbox) → download → conferir o PDF.
+- Roda no CI contra o staging depois de cada deploy.
+- Um e2e por documento (pode ser só até a prévia nos outros três).
+**Dependências novas:** `@playwright/test` (dev; e2e já previsto na arquitetura).
+**Conceito:** pirâmide de testes; e2e só para o caminho crítico.
+
+### T21. Produção e lançamento · M
+**Objetivo:** MVP no ar.
+**Feito quando:**
+- Nome e domínio `.com.br` comprados e apontados para a Cloudflare.
+- Ambiente de produção com D1, R2 e segredos próprios; gateway em modo produção; Resend com domínio verificado.
+- CI: deploy de produção por tag/release, só com staging verde; migrations antes do deploy; rollback testado (`wrangler rollback`).
+- Decisão de preço (entre R$ 9,90 e R$ 19,90) e de plano Workers (gratuito ou Paid, pela medição da T06).
+- Checklist de lançamento: compra real com Pix de verdade nos 4 documentos, e-mail recebido, limpeza LGPD agendada, monitor ativo, páginas legais publicadas.
+**Conceito:** deploy reproduzível e reversível. 🔒
+
+---
+
+## Fora do MVP (já previsto na arquitetura)
+Contas e assinatura para corretores · geração em lote · cartão de crédito · fila para gerar PDF · HTML→PDF com Browser Rendering · novos documentos.
+
+## Decisões que este backlog agenda
+| Decisão | Tarefa |
+|---|---|
+| Plano Workers gratuito ou Paid | T06 (medição) → T21 |
+| Visual e nome provisório | T10 |
+| Gateway Pix | T12 |
+| Preço por documento e domínio | T21 |

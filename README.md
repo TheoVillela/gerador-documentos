@@ -18,6 +18,7 @@ A pessoa preenche um formulário, vê uma prévia com marca d'água, paga com Pi
 ```bash
 npm install
 cp .dev.vars.example .dev.vars   # no Windows: copy .dev.vars.example .dev.vars
+npm run db:migrate:local         # cria as tabelas no banco local
 npm run dev                      # http://localhost:4321
 ```
 
@@ -29,17 +30,19 @@ Teste rápido: abra `http://localhost:4321/api/health`, que deve responder `{"st
 
 ## Comandos
 
-| Comando              | O que faz                                                              |
-| -------------------- | ---------------------------------------------------------------------- |
-| `npm run dev`        | Servidor local (Astro + Worker rodando no `workerd`, como em produção) |
-| `npm test`           | Testes de unidade (Vitest)                                             |
-| `npm run test:watch` | Testes em modo observação                                              |
-| `npm run lint`       | ESLint                                                                 |
-| `npm run format`     | Formata tudo com Prettier                                              |
-| `npm run typecheck`  | Gera os tipos do Worker (`wrangler types`) e roda `astro check`        |
-| `npm run check`      | Lint + formatação + tipos + testes (o mesmo que o CI)                  |
-| `npm run build`      | Build de produção em `dist/`                                           |
-| `npm run preview`    | Build e roda o Worker gerado localmente                                |
+| Comando                    | O que faz                                                              |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `npm run dev`              | Servidor local (Astro + Worker rodando no `workerd`, como em produção) |
+| `npm test`                 | Testes de unidade e de integração (Vitest)                             |
+| `npm run test:watch`       | Testes em modo observação                                              |
+| `npm run lint`             | ESLint                                                                 |
+| `npm run format`           | Formata tudo com Prettier                                              |
+| `npm run typecheck`        | Gera os tipos do Worker (`wrangler types`) e roda `astro check`        |
+| `npm run check`            | Lint + formatação + tipos + testes (o mesmo que o CI)                  |
+| `npm run db:generate`      | Gera uma migration a partir de `src/db/schema.ts` (Drizzle)            |
+| `npm run db:migrate:local` | Aplica as migrations no banco local do `npm run dev`                   |
+| `npm run build`            | Build de produção em `dist/`                                           |
+| `npm run preview`          | Build e roda o Worker gerado localmente                                |
 
 ## Como o código está organizado
 

@@ -1,10 +1,25 @@
 import { defineConfig } from 'vitest/config';
 
-// Testes de unidade rodam em Node (regras puras de src/domain e a API Hono).
-// Os testes de integração com o runtime real dos Workers (@cloudflare/vitest-pool-workers)
-// entram quando houver D1/R2 (tarefa de banco).
 export default defineConfig({
   test: {
-    include: ['tests/unit/**/*.test.ts'],
+    projects: [
+      {
+        // Regras puras (src/domain), templates e API Hono com dependências falsas. Rápidos.
+        test: {
+          name: 'unit',
+          include: ['tests/unit/**/*.test.ts'],
+        },
+      },
+      {
+        // D1 de verdade (SQLite no workerd local) via getPlatformProxy, do wrangler.
+        // Mais lentos: cada arquivo sobe um runtime.
+        test: {
+          name: 'integration',
+          include: ['tests/integration/**/*.test.ts'],
+          testTimeout: 15_000,
+          hookTimeout: 60_000,
+        },
+      },
+    ],
   },
 });
