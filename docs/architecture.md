@@ -1,0 +1,200 @@
+# Arquitetura — Gerador de documentos
+
+> Etapa 2 da skill `novo-projeto`. Status: **APROVADA em 02/12/2026**.
+> Base: `docs/ideia.md`.
+
+## 1. Visão geral
+
+Um site onde a pessoa escolhe um documento, preenche um formulário, vê uma prévia com marca d'água, paga com Pix e baixa o PDF. Não precisa de conta: o pedido é identificado por um link secreto, que também chega por e-mail.
+
+Tudo roda na **Cloudflare**, num modelo **serverless**: não existe um servidor ligado 24h. O código "acorda" a cada requisição, roda perto do usuário e dorme de novo. Isso significa custo quase zero sem tráfego e nenhum sistema operacional para atualizar.
+
+```mermaid
+flowchart LR
+    U[Usuário no navegador] -->|páginas e formulário| W[Worker: site + API<br/>Astro + Hono]
+    W -->|pedidos e pagamentos| D1[(D1<br/>banco SQL)]
+    W -->|PDFs gerados| R2[(R2<br/>arquivos)]
+    W -->|cria cobrança Pix| G[Gateway Pix]
+    G -->|webhook: pago| W
+    W -->|link de download| E[Serviço de e-mail]
+    C[Cron diário] -->|apaga dados vencidos| W
+    T[Turnstile<br/>anti-bot] -.-> W
+```
+
+### O fluxo de um pedido, passo a passo
+1. A pessoa abre `/recibo` (uma página estática, rápida e boa para o Google).
+2. Preenche o formulário. A validação roda no navegador e é repetida no servidor.
+3. `POST /api/orders` cria o pedido com status `draft` e devolve um token secreto.
+4. `GET /api/orders/:token/preview` gera o PDF **com marca d'água**.
+5. `POST /api/orders/:token/checkout` cria a cobrança Pix no gateway e mostra o QR Code. O status vai para `awaiting_payment`.
+6. A pessoa paga. O gateway chama o nosso **webhook**, nós conferimos a assinatura e consultamos o gateway para confirmar. O status vai para `paid`.
+7. Geramos o PDF final, salvamos no R2 e enviamos o link por e-mail. O status vai para `delivered`.
+8. Enquanto isso, a tela do usuário consulta o status a cada poucos segundos e libera o botão "Baixar".
+9. Depois de 30 dias, um cron apaga os dados pessoais e o PDF (LGPD).
+
+> 💡 **Conceito: nunca confie no navegador para dizer que pagou.** Quem confirma o pagamento é o webhook do gateway, servidor com servidor. A tela só *pergunta* o status.
+
+## 2. Stack escolhida
+
+| Camada | Escolha | Por quê | Alternativa descartada |
+|---|---|---|---|
+| Linguagem | **TypeScript** em tudo | Um só idioma no front e no back, com tipos compartilhados. | Python no back: duas linguagens para manter e sem suporte de primeira classe nos Workers. |
+| Front-end | **Astro** + ilhas **React** para os formulários | As páginas saem em HTML puro, muito rápidas e ótimas para SEO ("modelo de recibo" é uma busca enorme). O React só entra onde há interação. | Next.js: mais pesado e com mais atrito para rodar na Cloudflare. Seria overkill para 4 páginas e um formulário. |
+| API | **Hono** rodando em **Cloudflare Workers** | Um framework minúsculo, feito para Workers, com roteamento parecido com o do Express. | Express em VPS: exige cuidar de servidor, SO, PM2 e Nginx. Vale aprender depois, mas não agora. |
+| Validação | **Zod** | O mesmo schema valida o formulário no navegador e na API, e gera os tipos. | Validação manual: duplicada e propensa a erro. |
+| Banco | **Cloudflare D1** (SQLite) + **Drizzle ORM** | Banco SQL de verdade, grátis até 5 GB, com migrations versionadas. | Postgres (Neon/Supabase): é ótimo, mas seria outro fornecedor e outra conta. Fica no radar para quando crescer. |
+| Arquivos | **Cloudflare R2** | Guarda os PDFs. 10 GB grátis e sem custo de download. | Guardar o PDF no banco: deixa o banco pesado e caro. |
+| PDF | **pdf-lib** (JS puro) | Roda dentro do Worker, sem navegador headless. | HTML→PDF com Browser Rendering: o visual fica mais fácil, mas é mais lento, mais caro e tem mais peças. Fica para a v2, se precisar. |
+| Pagamento | Gateway Pix com API e webhook (**Mercado Pago** ou **Asaas**, decidido na tarefa de pagamento) | Os dois têm Pix via API e sandbox. Fica atrás de uma interface `PaymentProvider`, então dá para trocar depois. | Pix "manual" (chave + comprovante): não dá para automatizar e é aberto a fraude. |
+| E-mail | **Resend** (plano gratuito) | API simples e SDK em TypeScript. | SMTP próprio: problema de entregabilidade e spam. |
+| Anti-bot | **Cloudflare Turnstile** | Captcha invisível e grátis. Protege a criação de pedidos e o gateway. | reCAPTCHA: mais invasivo e de outro fornecedor. |
+| Testes | **Vitest** (unidade e integração, com o runtime real dos Workers) + **Playwright** (e2e) | Seu terreno de QA. O Playwright cobre o fluxo completo com o Pix em sandbox. | Jest: funciona, mas o Vitest integra melhor com Workers e Vite. |
+| CI/CD | **GitHub Actions** → `wrangler deploy` | Cada push roda lint e testes; o merge na `main` faz deploy. | Deploy manual: esquece de rodar teste e não é reprodutível. |
+
+### Custo estimado por mês
+| Item | Custo |
+|---|---|
+| Workers, D1, R2 e Turnstile no plano gratuito | R$ 0 |
+| **Workers Paid** (recomendado no lançamento, ver nota) | ~US$ 5 |
+| Domínio `.com.br` | ~R$ 40/ano |
+| Taxa do Pix por venda | ~1% ou uma taxa fixa por transação, conforme o gateway (a confirmar) |
+| Resend | R$ 0 no plano gratuito |
+
+> ⚠️ **Nota:** no plano gratuito, cada requisição tem **10 ms de CPU**. Gerar PDF pode passar disso. Desenvolvemos no gratuito e medimos. Se estourar, o plano de US$ 5 resolve (com 30 milhões de ms de CPU por mês). É uma boa lição de produção: **medir antes de pagar**.
+
+## 3. Modelo de dados
+
+```mermaid
+erDiagram
+    ORDERS ||--o{ PAYMENTS : "tem"
+    ORDERS {
+        text id PK "uuid"
+        text token_hash "hash do link secreto"
+        text template_id "ex.: recibo"
+        int  template_version "versão do modelo usada"
+        text form_data "JSON com os campos preenchidos"
+        text email
+        int  price_cents
+        text status "draft | awaiting_payment | paid | delivered | expired"
+        text pdf_key "caminho no R2"
+        int  created_at
+        int  expires_at "para o cron de LGPD"
+    }
+    PAYMENTS {
+        text id PK
+        text order_id FK
+        text provider "mercadopago | asaas"
+        text provider_ref "id da cobrança no gateway"
+        text method "pix"
+        int  amount_cents
+        text status "pending | paid | failed | refunded"
+        int  paid_at
+    }
+```
+
+**Decisões que preparam o crescimento:**
+- **`orders` separado de `payments`.** O pedido não sabe *como* foi pago. Quando a assinatura chegar, entram `customers` e `subscriptions`, e um pedido de assinante simplesmente não gera `payment` avulso. Nada do que existe precisa mudar.
+- **`template_id` + `template_version`.** Se você corrigir o texto do contrato amanhã, os pedidos antigos continuam apontando para a versão que a pessoa realmente comprou.
+- **Guardamos só o hash do token, nunca o token puro.** Se o banco vazar, ninguém consegue abrir os pedidos dos outros. É a mesma ideia de guardar senha.
+
+## 4. Templates: como adicionar um documento novo
+
+Cada documento é uma pasta, e o núcleo do sistema não conhece nenhum documento específico:
+
+```
+src/templates/
+  recibo/
+    schema.ts     ← campos + validação (Zod) + rótulos do formulário
+    render.ts     ← desenha o PDF a partir dos dados validados
+    meta.ts       ← nome, preço, slug da página, versão
+  contrato-aluguel/
+  declaracao-residencia/
+  prestacao-servicos/
+  index.ts        ← registro: lista os templates disponíveis
+```
+
+O formulário é **gerado a partir do schema**: adicionar um documento novo = criar a pasta + uma linha no registro. Nenhuma rota, tabela ou tela nova.
+
+> 💡 **Conceito: separar o que muda muito (documentos) do que quase nunca muda (pedido, pagamento, entrega).** Em arquitetura isso se chama *open/closed principle*: aberto para extensão, fechado para modificação.
+
+## 5. Estrutura do código
+
+Um repositório só, com um Worker que serve o site e a API:
+
+```
+gerador-documentos/
+  src/
+    pages/            ← páginas Astro (/, /recibo, /contrato-aluguel...)
+    components/       ← formulário React gerado pelo schema
+    api/              ← rotas Hono (/api/orders, /api/webhooks/pix...)
+    domain/           ← regras de negócio puras (sem Cloudflare): fácil de testar
+      orders.ts
+      payments/       ← interface PaymentProvider + implementações
+      pdf/            ← helpers de pdf-lib, marca d'água
+    templates/
+    infra/            ← implementações Cloudflare (D1, R2, Resend, gateway)
+    db/               ← schema Drizzle + migrations
+  tests/
+    unit/  integration/  e2e/
+  docs/
+  wrangler.toml       ← configuração da Cloudflare (bindings D1, R2, cron)
+```
+
+> 💡 **Conceito: a pasta `domain/` não importa nada da Cloudflare.** Se um dia você migrar para uma VPS ou para a AWS, só reescreve as "bordas" (rotas, banco, storage). Isso é a ideia central de *hexagonal / ports and adapters*.
+
+## 6. Segurança e LGPD
+
+| Risco | Proteção |
+|---|---|
+| Webhook falso dizendo "pago" | Validar a assinatura do webhook **e** consultar o status direto na API do gateway antes de liberar. |
+| Webhook duplicado | **Idempotência**: processar cada `provider_ref` uma vez só. |
+| Alguém adivinhar o link de outro pedido | Token aleatório de 32 bytes; só o hash fica no banco. |
+| Bots criando pedidos ou cobranças em massa | Turnstile + rate limiting por IP (regra da Cloudflare). |
+| Dados inválidos ou maliciosos no formulário | Zod no servidor, limites de tamanho e escape de todo texto que vai para o PDF. |
+| Segredos vazando | Chaves em `wrangler secret`, nunca no código; `.dev.vars` no `.gitignore`. |
+| Dados pessoais (CPF, endereço) | Coletar só o necessário, **não logar `form_data`**, apagar dados e PDF após 30 dias (cron), política de privacidade e termos de uso no site. |
+| Documento usado como se fosse assinado por advogado | Aviso claro: "modelo de documento, não substitui orientação jurídica". |
+
+## 7. Ambientes e deploy
+
+| Ambiente | Onde | Gateway |
+|---|---|---|
+| Local | `wrangler dev` (D1 e R2 simulados na sua máquina) | Sandbox |
+| Staging | Worker separado na Cloudflare (`--env staging`), com D1, R2 e secrets próprios. Deploy automático a cada merge na `main`. Os e2e do Playwright rodam aqui. | Sandbox |
+| Produção | Deploy por tag/release, depois do staging verde | Produção |
+
+Cada ambiente tem o seu banco, o seu bucket e as suas chaves. Nada é compartilhado entre staging e produção.
+
+Migrations do D1 rodam no pipeline antes do deploy. Rollback = `wrangler rollback` para a versão anterior.
+
+## 7.1 Portabilidade (sair da Cloudflare no futuro)
+Hono e Astro rodam em Node, Bun, Vercel ou VPS. O R2 é compatível com a API do S3. O ponto de atenção é o D1 (SQLite): migrar para Postgres exige adaptar schema e consultas.
+**Regra:** todo acesso a banco, storage, e-mail e pagamento passa por interfaces em `domain/` (`OrderRepository`, `FileStorage`, `Mailer`, `PaymentProvider`). As implementações da Cloudflare ficam em `src/infra/`. Trocar de provedor = reescrever só `infra/`.
+
+## 7.2 Responsabilidade compartilhada de segurança
+- **Cloudflare cuida de:** DDoS, HTTPS/TLS, firewall de rede, patches do runtime e do servidor.
+- **Nós cuidamos de:** validação de entrada, autorização de acesso aos PDFs, confirmação de pagamento via webhook, secrets, rate limiting da aplicação, LGPD.
+
+## 8. Observabilidade
+
+- **Logs estruturados em JSON** (`level`, `event`, `order_id`, `duration_ms`), **sem dados pessoais**. Lidos no painel *Workers Logs* da Cloudflare.
+- **`GET /api/health`**: verifica o D1 e o R2 e responde `200`. Um monitor externo gratuito (ex.: UptimeRobot) chama a cada 5 min e te avisa se cair.
+- **Métricas de negócio** numa consulta SQL simples: pedidos criados, pagos e entregues por dia (é o seu funil de conversão).
+- **Alertas** (v1.1): e-mail quando um pagamento confirmado não gerar PDF em 5 min (o pior erro possível: a pessoa pagou e não recebeu).
+
+## 9. Fora do MVP (mas com espaço reservado)
+- Contas de usuário e assinatura mensal (corretores).
+- Novos documentos (só templates).
+- Cartão de crédito (nova implementação de `PaymentProvider`).
+- Fila (Cloudflare Queues) para gerar PDF em segundo plano, se o volume pedir.
+- HTML→PDF com Browser Rendering, se o layout ficar complexo demais para o pdf-lib.
+
+## 10. Decisões tomadas
+- Front com **Astro** mantido (Next.js considerado por empregabilidade e descartado; o aprendizado de componentes React nas ilhas e de TypeScript transfere).
+- Tudo na Cloudflare, com 3 ambientes: local, staging e produção.
+
+## 11. Em aberto (decidir junto)
+- **Gateway Pix:** Mercado Pago ou Asaas. Comparar taxa, sandbox e documentação na tarefa de pagamento.
+- **Preço por documento:** sugestão para testar: R$ 9,90 a R$ 19,90.
+- **Nome e domínio** do site.
+- **Visual:** direção de design (cores, tipografia, tom). Fazer um protótipo das telas antes de codar o front.
