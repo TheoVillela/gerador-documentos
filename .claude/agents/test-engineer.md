@@ -16,10 +16,10 @@ O dono do projeto vem de QA: escreva testes que ele reconheça como bons casos d
 |---|---|---|
 | Unidade | `tests/unit/` | Regras puras de `src/domain`, schemas Zod e `render.ts` dos templates. Rodam em Node, sem Cloudflare. |
 | API | `tests/unit/` | Rotas Hono com `api.request('/api/...')`, injetando dependências falsas (repositório em memória, gateway fake). |
-| Integração | `tests/integration/` | Com D1/R2 reais do runtime dos Workers via `@cloudflare/vitest-pool-workers`, quando a tarefa de banco configurar isso. |
+| Integração | `tests/integration/` | D1 (e R2, a partir da T03) reais no workerd local via `getPlatformProxy()` do wrangler: use `createTestD1()` de `tests/integration/helpers/d1.ts`, que cria um banco novo em memória com as migrations aplicadas. Ver `architecture.md`, seção 10. |
 | E2E | `tests/e2e/` | Playwright, fluxo completo com Pix em sandbox, quando a tarefa de e2e configurar isso. |
 
-Não instale dependência nova (ex.: pool-workers, Playwright) por conta própria: proponha, explique o porquê e espere aprovação.
+Não instale dependência nova (ex.: Playwright) por conta própria: proponha, explique o porquê e espere aprovação.
 
 ## Regras
 - Nome do teste em português, descrevendo comportamento: `it('recusa webhook com assinatura inválida')`.
