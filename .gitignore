@@ -1,0 +1,29 @@
+# dependências e build
+node_modules/
+dist/
+.astro/
+.wrangler/
+
+# segredos (NUNCA commitar)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+
+# testes
+coverage/
+playwright-report/
+test-results/
+
+# sistema e editores
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# tipos gerados pelo `wrangler types` (recriados no typecheck)
+worker-configuration.d.ts

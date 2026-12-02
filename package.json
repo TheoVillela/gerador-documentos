@@ -1,0 +1,57 @@
+{
+  "name": "gerador-documentos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro build && astro preview",
+    "cf-typegen": "wrangler types",
+    "typecheck": "wrangler types && astro check",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/react": "^7.1.9",
+    "astro": "^7.4.14",
+    "hono": "^4.13.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@eslint/js": "^10.0.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-astro": "^3.2.3",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.1",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "^6.0.0",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.170.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261123.1": true,
+    "workerd@1.20261129.1": true
+  },
+  "overrides": {
+    "ws": "^8.23.0"
+  }
+}

@@ -1,0 +1,15 @@
+# Copie para .dev.vars (que NÃO vai para o git) e preencha.
+# Usado só pelo `npm run dev` / wrangler dev. Em staging e produção use:
+#   npx wrangler secret put NOME_DA_VARIAVEL --env staging
+#
+# Cada segredo entra aqui quando a tarefa correspondente chegar:
+#
+# Pagamento Pix (sandbox) — tarefa de pagamento
+# PIX_API_KEY=
+# PIX_WEBHOOK_SECRET=
+#
+# E-mail — tarefa de entrega
+# RESEND_API_KEY=
+#
+# Anti-bot — chaves de teste oficiais do Turnstile (sempre passam)
+# TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

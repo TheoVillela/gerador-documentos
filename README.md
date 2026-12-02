@@ -1,0 +1,88 @@
+# Gerador de documentos
+
+Site que gera recibo, contrato de aluguel, declaração de residência e contrato de prestação de serviços.
+A pessoa preenche um formulário, vê uma prévia com marca d'água, paga com Pix e baixa o PDF, sem criar conta.
+
+- Ideia e escopo do MVP: [`docs/ideia.md`](docs/ideia.md)
+- Arquitetura: [`docs/architecture.md`](docs/architecture.md)
+- Onde paramos: [`docs/PROGRESSO.md`](docs/PROGRESSO.md)
+
+## Requisitos
+
+- **Node 24** ou mais novo (já vem com **npm 11**). O npm 10 tem um bug que quebra a instalação do Vitest.
+- Git.
+- Conta na Cloudflare: só para deploy. Para rodar localmente, não precisa.
+
+## Começando
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars   # no Windows: copy .dev.vars.example .dev.vars
+npm run dev                      # http://localhost:4321
+```
+
+Teste rápido: abra `http://localhost:4321/api/health`, que deve responder `{"status":"ok"}`.
+
+> **Scripts de instalação:** o npm 11 bloqueia `postinstall` de pacotes que não foram aprovados.
+> Os aprovados ficam em `allowScripts` no `package.json` (hoje: `esbuild` e `workerd`).
+> Se uma atualização trouxer um pacote novo com script, rode `npm install-scripts ls` e aprove só o que fizer sentido.
+
+## Comandos
+
+| Comando              | O que faz                                                              |
+| -------------------- | ---------------------------------------------------------------------- |
+| `npm run dev`        | Servidor local (Astro + Worker rodando no `workerd`, como em produção) |
+| `npm test`           | Testes de unidade (Vitest)                                             |
+| `npm run test:watch` | Testes em modo observação                                              |
+| `npm run lint`       | ESLint                                                                 |
+| `npm run format`     | Formata tudo com Prettier                                              |
+| `npm run typecheck`  | Gera os tipos do Worker (`wrangler types`) e roda `astro check`        |
+| `npm run check`      | Lint + formatação + tipos + testes (o mesmo que o CI)                  |
+| `npm run build`      | Build de produção em `dist/`                                           |
+| `npm run preview`    | Build e roda o Worker gerado localmente                                |
+
+## Como o código está organizado
+
+```
+src/
+  worker.ts      ← entrada do Worker: /api → Hono, resto → Astro, cron → scheduled
+  api/           ← rotas Hono
+  pages/         ← páginas Astro
+  components/    ← formulário React gerado pelo schema
+  domain/        ← regras de negócio puras (o lint proíbe importar Cloudflare/Hono/infra)
+  infra/         ← implementações Cloudflare, gateway Pix, e-mail
+  templates/     ← um diretório por documento (schema.ts, render.ts, meta.ts)
+  db/            ← schema Drizzle + migrations
+tests/
+  unit/  integration/  e2e/
+```
+
+Páginas são renderizadas no servidor por padrão (`output: 'server'`). Páginas de conteúdo e SEO
+devem declarar `export const prerender = true` para virar HTML estático.
+
+## Ambientes e deploy
+
+| Ambiente | Como                                                                         |
+| -------- | ---------------------------------------------------------------------------- |
+| Local    | `npm run dev`                                                                |
+| Staging  | Automático pelo GitHub Actions a cada push na `main` (depois de configurado) |
+| Produção | Por tag/release (a configurar)                                               |
+
+O ambiente do Wrangler é escolhido **no build**, pela variável `CLOUDFLARE_ENV` (ex.: `staging`), e não no `wrangler deploy`.
+
+Para ligar o deploy de staging no GitHub:
+
+1. Em **Settings → Environments**, crie o ambiente `staging`.
+2. Em **Settings → Secrets and variables → Actions**:
+   - segredo `CLOUDFLARE_API_TOKEN` (token com permissão "Edit Cloudflare Workers");
+   - variável `CLOUDFLARE_ACCOUNT_ID`.
+
+Enquanto a variável `CLOUDFLARE_ACCOUNT_ID` não existir, o CI só roda lint, tipos, testes e build.
+
+## Segredos
+
+Nunca vão para o git. Localmente ficam em `.dev.vars` (ignorado). Em staging e produção:
+
+```bash
+npx wrangler secret put NOME --env staging
+```

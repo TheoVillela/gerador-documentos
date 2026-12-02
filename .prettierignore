@@ -1,0 +1,8 @@
+dist/
+.astro/
+.wrangler/
+node_modules/
+package-lock.json
+worker-configuration.d.ts
+docs/
+CLAUDE.md

@@ -124,6 +124,7 @@ Um repositório só, com um Worker que serve o site e a API:
 ```
 gerador-documentos/
   src/
+    worker.ts         ← entrada do Worker: /api/* → Hono, resto → Astro, cron → scheduled()
     pages/            ← páginas Astro (/, /recibo, /contrato-aluguel...)
     components/       ← formulário React gerado pelo schema
     api/              ← rotas Hono (/api/orders, /api/webhooks/pix...)
@@ -137,10 +138,10 @@ gerador-documentos/
   tests/
     unit/  integration/  e2e/
   docs/
-  wrangler.toml       ← configuração da Cloudflare (bindings D1, R2, cron)
+  wrangler.jsonc      ← configuração da Cloudflare (bindings D1, R2, cron, ambientes)
 ```
 
-> 💡 **Conceito: a pasta `domain/` não importa nada da Cloudflare.** Se um dia você migrar para uma VPS ou para a AWS, só reescreve as "bordas" (rotas, banco, storage). Isso é a ideia central de *hexagonal / ports and adapters*.
+> 💡 **Conceito: a pasta `domain/` não importa nada da Cloudflare.** Se um dia você migrar para uma VPS ou para a AWS, só reescreve as "bordas" (rotas, banco, storage). Isso é a ideia central de *hexagonal / ports and adapters*. Essa regra é **verificada pelo ESLint** (`no-restricted-imports` em `src/domain/**`).
 
 ## 6. Segurança e LGPD
 
@@ -159,11 +160,13 @@ gerador-documentos/
 
 | Ambiente | Onde | Gateway |
 |---|---|---|
-| Local | `wrangler dev` (D1 e R2 simulados na sua máquina) | Sandbox |
-| Staging | Worker separado na Cloudflare (`--env staging`), com D1, R2 e secrets próprios. Deploy automático a cada merge na `main`. Os e2e do Playwright rodam aqui. | Sandbox |
+| Local | `npm run dev` (Astro + `workerd`; D1 e R2 simulados na sua máquina) | Sandbox |
+| Staging | Worker separado na Cloudflare (`env.staging` no `wrangler.jsonc`), com D1, R2 e secrets próprios. Deploy automático a cada merge na `main`. Os e2e do Playwright rodam aqui. | Sandbox |
 | Produção | Deploy por tag/release, depois do staging verde | Produção |
 
 Cada ambiente tem o seu banco, o seu bucket e as suas chaves. Nada é compartilhado entre staging e produção.
+
+O ambiente é escolhido **no build** (`CLOUDFLARE_ENV=staging npm run build`), porque o plugin Vite da Cloudflare gera um `dist/server/wrangler.json` já resolvido para aquele ambiente. O deploy usa esse arquivo: `wrangler deploy --config dist/server/wrangler.json`.
 
 Migrations do D1 rodam no pipeline antes do deploy. Rollback = `wrangler rollback` para a versão anterior.
 
@@ -177,7 +180,7 @@ Hono e Astro rodam em Node, Bun, Vercel ou VPS. O R2 é compatível com a API do
 
 ## 8. Observabilidade
 
-- **Logs estruturados em JSON** (`level`, `event`, `order_id`, `duration_ms`), **sem dados pessoais**. Lidos no painel *Workers Logs* da Cloudflare.
+- **Logs estruturados em JSON** (`level`, `event`, `order_id`, `duration_ms`), **sem dados pessoais**. Lidos no painel *Workers Logs* da Cloudflare (`observability.enabled` no `wrangler.jsonc`).
 - **`GET /api/health`**: verifica o D1 e o R2 e responde `200`. Um monitor externo gratuito (ex.: UptimeRobot) chama a cada 5 min e te avisa se cair.
 - **Métricas de negócio** numa consulta SQL simples: pedidos criados, pagos e entregues por dia (é o seu funil de conversão).
 - **Alertas** (v1.1): e-mail quando um pagamento confirmado não gerar PDF em 5 min (o pior erro possível: a pessoa pagou e não recebeu).
@@ -192,6 +195,10 @@ Hono e Astro rodam em Node, Bun, Vercel ou VPS. O R2 é compatível com a API do
 ## 10. Decisões tomadas
 - Front com **Astro** mantido (Next.js considerado por empregabilidade e descartado; o aprendizado de componentes React nas ilhas e de TypeScript transfere).
 - Tudo na Cloudflare, com 3 ambientes: local, staging e produção.
+- **Setup (02/12/2026), versões:** Astro 7, `@astrojs/cloudflare` 14, Hono 4, Zod 4, Wrangler 4, TypeScript 6, Vitest 4 (não o 5, porque o `@cloudflare/vitest-pool-workers` ainda exige Vitest 4), ESLint 10. Node 24 / npm 11.
+- **Entrada própria do Worker (`src/worker.ts`)** em vez do `src/fetch.ts` do Astro 7: `/api/*` vai direto para o Hono e o resto para o handler do Astro. Assim a API é testável sozinha (`api.request(...)`) e o mesmo arquivo exporta o `scheduled()` do cron, que o handler padrão do Astro não tem.
+- **`output: 'server'`** no Astro: com tudo estático, o adapter gera um deploy só de arquivos e descarta o Worker (e com ele a API e o cron). Páginas de SEO usam `export const prerender = true`.
+- **Sessões do Astro desligadas (`session: false`) e `imageService: 'passthrough'`**: evita criar um KV `SESSION` e um binding de Cloudflare Images que não usamos.
 
 ## 11. Em aberto (decidir junto)
 - **Gateway Pix:** Mercado Pago ou Asaas. Comparar taxa, sandbox e documentação na tarefa de pagamento.

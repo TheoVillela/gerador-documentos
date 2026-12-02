@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Configuração de PRODUÇÃO no topo; staging em "env.staging".
+  // Bindings de D1 e R2 entram nas tarefas de banco e de PDF (cada ambiente com os seus).
+  "name": "gerador-documentos",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "triggers": {
+    // 06:00 UTC = 03:00 em Brasília. Limpeza diária (LGPD).
+    "crons": ["0 6 * * *"],
+  },
+  "env": {
+    "staging": {
+      "name": "gerador-documentos-staging",
+      "triggers": { "crons": ["0 6 * * *"] },
+    },
+  },
+}

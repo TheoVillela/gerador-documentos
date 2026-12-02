@@ -7,21 +7,27 @@ Projeto de aprendizado (arquitetura, produção, segurança) e de renda. Siga ta
 ## Leia antes de qualquer tarefa
 - `docs/PROGRESSO.md`: onde paramos e qual é o próximo passo. **Sempre comece por aqui.**
 - `docs/ideia.md`: público, MVP, monetização e restrições.
-- `docs/architecture.md`: arquitetura aprovada (fonte da verdade).
+- `docs/architecture.md`: arquitetura aprovada (fonte da verdade), incluindo as decisões do setup (seção 10).
 - `docs/backlog.md`: tarefas do MVP (quando existir).
 
 ## Stack
-TypeScript · Astro + ilhas React · Hono em Cloudflare Workers · D1 + Drizzle · R2 · pdf-lib · Zod · Turnstile · Resend · gateway Pix (Mercado Pago ou Asaas, a decidir) · Vitest + Playwright · GitHub Actions + Wrangler.
+TypeScript 6 · Astro 7 + ilhas React 19 · Hono 4 em Cloudflare Workers · D1 + Drizzle · R2 · pdf-lib · Zod 4 · Turnstile · Resend · gateway Pix (Mercado Pago ou Asaas, a decidir) · Vitest 4 + Playwright · GitHub Actions + Wrangler 4.
+Node 24 / npm 11 (o npm 10 quebra ao instalar o Vitest).
 
 ## Estrutura
-- `src/pages`: páginas Astro · `src/components`: formulário gerado pelo schema
-- `src/api`: rotas Hono · `src/domain`: regras puras + interfaces (sem Cloudflare)
+- `src/worker.ts`: entrada do Worker. `/api/*` → Hono (`src/api/app.ts`), resto → Astro, cron → `scheduled()`
+- `src/pages`: páginas Astro (SEO: `export const prerender = true`) · `src/components`: formulário gerado pelo schema
+- `src/api`: rotas Hono · `src/domain`: regras puras + interfaces (o ESLint bloqueia Cloudflare/Hono/infra aqui)
 - `src/infra`: implementações Cloudflare/gateway/e-mail · `src/templates/<doc>`: schema.ts, render.ts, meta.ts
 - `src/db`: schema Drizzle + migrations · `tests/{unit,integration,e2e}`
 
-## Comandos (a confirmar no setup)
-- `npm run dev` (wrangler dev) · `npm test` · `npm run test:e2e` · `npm run lint` · `npm run build`
-- Deploy: `wrangler deploy --env staging` / produção via CI
+## Comandos
+- `npm run dev`: servidor local em http://localhost:4321 (Worker real no `workerd`)
+- `npm test` · `npm run lint` · `npm run format` · `npm run typecheck` · `npm run build`
+- `npm run check`: lint + formatação + tipos + testes (o mesmo que o CI). **Rode antes de dar a tarefa por terminada.**
+- `npm run cf-typegen`: regenera `worker-configuration.d.ts` depois de mudar o `wrangler.jsonc`
+- Deploy de staging: automático no push da `main` (GitHub Actions). O ambiente é escolhido no build: `CLOUDFLARE_ENV=staging npm run build && npx wrangler deploy --config dist/server/wrangler.json`
+- Testes de API: `api.request('/api/...')` direto no app Hono, sem subir servidor.
 
 ## Regras de negócio
 - O pagamento só é confirmado pelo webhook do gateway (assinatura validada + consulta à API). Nunca pelo navegador.
@@ -37,4 +43,5 @@ TypeScript · Astro + ilhas React · Hono em Cloudflare Workers · D1 + Drizzle 
 - Não importar nada da Cloudflare em `src/domain`.
 - Não commitar `.dev.vars`, chaves ou tokens.
 - Não adicionar dependência sem justificar.
+- Não aprovar `allowScripts` de pacote novo sem checar o que o script faz.
 - Não pular os testes nos fluxos de pagamento e de geração de PDF.
