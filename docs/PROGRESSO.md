@@ -5,14 +5,14 @@ Atualize este arquivo no fim de cada sessão.
 ## Etapas da skill `novo-projeto`
 - [x] 1. Entender a ideia → `docs/ideia.md` (aprovado em 02/12/2026)
 - [x] 2. Arquitetura → `docs/architecture.md` (aprovada em 02/12/2026)
-- [ ] 3. Repositório: esqueleto pronto e validado em 02/12/2026 (Astro + Hono + Worker, lint, Prettier, Vitest, CI, README, `.gitignore`, `.dev.vars.example`). **Falta:** copiar para `C:\Users\Usuario\projetos\gerador-documentos`, rodar `npm install` + `npm run check` no Windows, primeiro commit e criar o repositório no GitHub.
+- [x] 3. Repositório: Astro + Hono + Worker, lint, Prettier, Vitest, CI, README (concluído em 02/12/2026). GitHub: `TheoVillela/gerador-documentos`, CI #1 verde.
 - [x] 4. CLAUDE.md do projeto (atualizado com os comandos reais em 02/12/2026)
-- [ ] 5. Subagentes em `.claude/agents/`: code-reviewer, test-engineer, security-reviewer
+- [x] 5. Subagentes em `.claude/agents/`: code-reviewer, test-engineer, security-reviewer (02/12/2026; ciclo de uso descrito no CLAUDE.md)
 - [ ] 6. Backlog do MVP → `docs/backlog.md` (aguarda aprovação)
 - [ ] 7. Ciclo de trabalho por tarefa
 
 ## Próximo passo
-**Fechar a etapa 3 na máquina do Theo:** extrair o esqueleto na pasta do projeto, `npm install`, `npm run check`, `npm run dev` (abrir `/api/health`), `git init` + primeiro commit, criar o repositório no GitHub e dar push (o CI deve ficar verde). Depois: **etapa 5 (subagentes)**.
+**Etapa 6: backlog do MVP** → `docs/backlog.md`, para aprovação do Theo antes de começar a codar.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.

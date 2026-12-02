@@ -29,6 +29,12 @@ Node 24 / npm 11 (o npm 10 quebra ao instalar o Vitest).
 - Deploy de staging: automático no push da `main` (GitHub Actions). O ambiente é escolhido no build: `CLOUDFLARE_ENV=staging npm run build && npx wrangler deploy --config dist/server/wrangler.json`
 - Testes de API: `api.request('/api/...')` direto no app Hono, sem subir servidor.
 
+## Subagentes (`.claude/agents/`)
+Ciclo de cada tarefa do backlog: implementar → **test-engineer** (testes, obrigatório em pagamento e PDF) → `npm run check` → **code-reviewer** → **security-reviewer** quando tocar pagamento, webhooks, token, download de PDF, formulários, dados pessoais, segredos, dependências ou config da Cloudflare (e antes de todo deploy em produção) → corrigir achados → commit.
+- `code-reviewer`: só lê; parecer sobre qualidade, arquitetura e regras do projeto.
+- `test-engineer`: escreve e roda testes; não instala dependência sem aprovação.
+- `security-reviewer`: só lê; riscos de segurança e LGPD com cenário de ataque e correção.
+
 ## Regras de negócio
 - O pagamento só é confirmado pelo webhook do gateway (assinatura validada + consulta à API). Nunca pelo navegador.
 - Webhooks são idempotentes (um processamento por `provider_ref`).

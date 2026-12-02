@@ -6,3 +6,4 @@ package-lock.json
 worker-configuration.d.ts
 docs/
 CLAUDE.md
+.claude/
