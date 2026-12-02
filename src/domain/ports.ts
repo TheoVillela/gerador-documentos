@@ -1,0 +1,81 @@
+/**
+ * Portas (interfaces) que o domínio precisa do mundo de fora.
+ * As implementações (D1, R2, Resend...) ficam em src/infra e são injetadas
+ * no composition root (T03). Nos testes, entram fakes.
+ * A porta do gateway está em ./payments/provider.ts.
+ *
+ * Mudança de status não é genérica: cada transição tem o seu método, com
+ * compare-and-set no banco (`UPDATE ... WHERE id = ? AND status = <origem>`).
+ * Assim não existe caminho para `paid` sem um pagamento confirmado.
+ */
+import type { Order } from './orders';
+import type { Payment } from './payments/payment';
+
+export interface Clock {
+  now(): Date;
+}
+
+/** O mínimo que o cron precisa para apagar um pedido (sem dados pessoais). */
+export interface ExpiredOrderRef {
+  id: string;
+  pdfKey: string | null;
+}
+
+export interface OrderRepository {
+  create(order: Order): Promise<void>;
+  /** Único jeito de uma rota pública achar um pedido. */
+  findByTokenHash(tokenHash: string): Promise<Order | null>;
+  /** Só para uso interno (webhook, cron). Rotas públicas usam `findByTokenHash`. */
+  findById(id: string): Promise<Order | null>;
+  /** `draft → awaiting_payment`. `false` se o pedido não estava em `draft`. */
+  markAwaitingPayment(id: string): Promise<boolean>;
+  /** `paid → delivered`, gravando a chave do PDF final. `false` se não estava `paid`. */
+  markDelivered(id: string, pdfKey: string): Promise<boolean>;
+  /** Pedidos com `expiresAt <= now` que ainda têm `formData`, `email` ou `pdfKey`. */
+  listExpired(now: Date, limit: number): Promise<ExpiredOrderRef[]>;
+  /**
+   * Apaga `formData`, `email` e `pdfKey` e marca `expired` (LGPD).
+   * Ordem no cron: primeiro `FileStorage.delete(pdfKey)`, e só depois do sucesso
+   * este método. Na ordem inversa, uma falha deixaria um PDF órfão no storage.
+   */
+  erasePersonalData(id: string): Promise<void>;
+}
+
+export type ConfirmPaymentResult =
+  /** Pagamento `pending → paid` e pedido `awaiting_payment → paid`, juntos. */
+  | 'confirmed'
+  /** O pagamento já estava `paid`: webhook repetido, nada a fazer. */
+  | 'already_processed'
+  /** O pedido não está em `awaiting_payment` (ex.: `expired`): alerta e estorno manual. */
+  | 'order_not_payable';
+
+export interface PaymentRepository {
+  create(payment: Payment): Promise<void>;
+  findByProviderRef(providerRef: string): Promise<Payment | null>;
+  /**
+   * Operação atômica (no D1, `batch`): confirma o pagamento e o pedido juntos,
+   * ou nenhum dos dois. Idempotente por `providerRef`.
+   * Só chame depois de `chargeConfirmsPayment(...)` ser `true`.
+   */
+  confirmPayment(providerRef: string, paidAt: Date): Promise<ConfirmPaymentResult>;
+}
+
+export interface FileStorage {
+  /** `key` é gerada por nós (ex.: id do pedido); nunca vem do usuário nem vai para o navegador. */
+  put(key: string, data: Uint8Array, contentType: string): Promise<void>;
+  get(key: string): Promise<Uint8Array | null>;
+  /** Idempotente: apagar uma chave que não existe não é erro. */
+  delete(key: string): Promise<void>;
+}
+
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  /** Só o link do pedido; nenhum dado do documento no corpo do e-mail. */
+  html: string;
+  text: string;
+}
+
+export interface Mailer {
+  send(message: EmailMessage): Promise<void>;
+}

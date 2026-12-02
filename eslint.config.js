@@ -36,13 +36,13 @@ export default defineConfig(
               message: 'src/domain não pode depender da Cloudflare. Use uma interface.',
             },
             {
-              regex: '^(@cloudflare/|@astrojs/cloudflare|wrangler|hono)',
+              regex: '^(@cloudflare/|@astrojs/cloudflare|wrangler|hono|drizzle-orm)',
               message: 'src/domain não pode depender de runtime/framework. Use uma interface.',
             },
             {
-              regex: '(^|/)(infra|api)(/|$)',
+              regex: '(^|/)(infra|api|db)(/|$)',
               message:
-                'src/domain não importa de src/infra nem de src/api (a dependência é ao contrário).',
+                'src/domain não importa de src/infra, src/api nem src/db (a dependência é ao contrário).',
             },
           ],
         },
