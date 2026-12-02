@@ -2,14 +2,14 @@ import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as schema from '../../src/db/schema';
-import { orders, payments, type NewOrder, type NewPayment } from '../../src/db/schema';
+import { orders, payments, type NewOrderRow, type NewPaymentRow } from '../../src/db/schema';
 import { createTestD1 } from './helpers/d1';
 
 // Dados fictícios. Nunca use dados reais em testes.
 const AGORA = new Date('2026-12-02T12:00:00.000Z');
 const EM_30_DIAS = new Date('2027-01-01T12:00:00.000Z');
 
-function novoPedido(overrides: Partial<NewOrder> = {}): NewOrder {
+function novoPedido(overrides: Partial<NewOrderRow> = {}): NewOrderRow {
   return {
     id: crypto.randomUUID(),
     tokenHash: crypto.randomUUID(), // só precisa ser único aqui; o hash real vem na T02
@@ -24,7 +24,7 @@ function novoPedido(overrides: Partial<NewOrder> = {}): NewOrder {
   };
 }
 
-function novoPagamento(orderId: string, overrides: Partial<NewPayment> = {}): NewPayment {
+function novoPagamento(orderId: string, overrides: Partial<NewPaymentRow> = {}): NewPaymentRow {
   return {
     id: crypto.randomUUID(),
     orderId,

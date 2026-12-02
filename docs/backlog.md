@@ -39,14 +39,16 @@
 **Feito quando:**
 - `token.ts`: gera token de 32 bytes (`crypto.getRandomValues`), codifica em base64url, calcula o hash SHA-256.
 - `orders.ts`: máquina de estados `draft → awaiting_payment → paid → delivered` (e `expired`), com transições inválidas rejeitadas; cálculo de `expires_at` (30 dias).
-- Interfaces (portas): `OrderRepository`, `FileStorage`, `Mailer`, `PaymentProvider`, `Clock`.
+- Interfaces (portas): `OrderRepository`, `PaymentRepository` (acrescentada na revisão), `FileStorage`, `Mailer`, `PaymentProvider`, `Clock`.
 - Testes de unidade para todas as transições, para o token e para o prazo (com relógio falso).
 **Conceito:** máquina de estados; *ports and adapters*; injeção de dependência. 🔒
 
 ### T03. Adaptadores Cloudflare: D1, R2 e health · M
 **Objetivo:** implementar as portas em `src/infra` e ligar na API.
 **Feito quando:**
-- `D1OrderRepository` (Drizzle) e `R2FileStorage` implementam as interfaces da T02.
+- `D1OrderRepository`, `D1PaymentRepository` (Drizzle) e `R2FileStorage` implementam as interfaces da T02.
+- Cada `mark*` é compare-and-set (`UPDATE ... WHERE id = ? AND status = <origem>`, resultado por `meta.changes`); `confirmPayment` é atômico (`db.batch`) e idempotente por `provider_ref`. Testes: segunda chamada devolve `false` / `already_processed`; pedido `expired` devolve `order_not_payable`.
+- `listExpired` devolve só `id` e `pdfKey` (sem dados pessoais).
 - Binding `FILES` (R2) no `wrangler.jsonc`.
 - `GET /api/health` checa D1 e R2 e responde 200, ou 503 com o componente que falhou (sem detalhes internos).
 - Montagem das dependências num único lugar (ex.: `src/api/deps.ts`), para os testes trocarem por fakes.
@@ -106,6 +108,9 @@
 - `POST` valida `template_id` + dados com o schema do template, verifica o Turnstile **no servidor**, cria o pedido `draft` com `template_version` e preço, devolve o token (uma única vez).
 - `GET` devolve só o status e o que a tela precisa (sem dados pessoais desnecessários). Token desconhecido → 404.
 - Limite de tamanho do corpo da requisição; erros em JSON `{ error: '<codigo>' }`.
+- Token mal formado responde o mesmo 404 de token inexistente (`isValidTokenFormat` antes de `hashToken`, que lança).
+- Decidir onde o token trafega: no path ele aparece nos logs de requisição do Workers. Opções: header `Authorization: Bearer` nas chamadas de API ou aceitar o risco e registrar em `architecture.md`.
+- Logger estruturado com tipo de campos permitidos (`order_id`, `status`, `template_id`, `duration_ms`...), para que `formData`/`email` não compilem como campo de log.
 - Segredo `TURNSTILE_SECRET_KEY` (chave de teste local).
 - Testes da API com fakes: dados inválidos, Turnstile recusado, token errado, sucesso.
 **Conceito:** nunca confiar no cliente; respostas que não revelam existência de recursos. 🔒
@@ -146,7 +151,8 @@
 **Feito quando:**
 - Comparativo Mercado Pago × Asaas (taxa por Pix, sandbox, qualidade do webhook e da assinatura, documentação, exigências de cadastro) anotado em `architecture.md` e decisão tomada.
 - Implementação de `PaymentProvider` em `src/infra/payments/` (chamadas HTTP com `fetch`, sem SDK se possível).
-- `POST /api/orders/:token/checkout`: cria a cobrança, grava em `payments` (`pending`), pedido vai para `awaiting_payment`, devolve QR Code e copia-e-cola. Chamada repetida reaproveita a cobrança pendente.
+- `POST /api/orders/:token/checkout`: cria a cobrança, grava em `payments` (`pending`), pedido vai para `awaiting_payment`, devolve QR Code e copia-e-cola. Chamada repetida reaproveita a cobrança pendente; se o Pix venceu, cria outra sem mudar o status (o checkout aceita `draft` ou `awaiting_payment`).
+- `createPixCharge` com `idempotencyKey`; `description` sem dados pessoais; validade do Pix em horas (bem menor que os 30 dias de retenção).
 - Tela do Pix com QR Code, botão copiar e prazo.
 - Testes com gateway falso; teste manual no sandbox.
 **Conceito:** isolar fornecedores atrás de interfaces; idempotência do lado do cliente. 🔒
@@ -156,6 +162,8 @@
 **Feito quando:**
 - `POST /api/webhooks/pix` valida a assinatura (comparação em tempo constante), **consulta o status na API do gateway**, confere o valor com `price_cents` e só então marca `paid`.
 - Idempotente: o mesmo `provider_ref` processado duas vezes não faz nada na segunda (garantido pela restrição UNIQUE + transação).
+- O pagamento é achado pelo `provider_ref` que nós gravamos no checkout (nunca por id de pedido vindo do corpo); libera só se `chargeConfirmsPayment` for `true` e então chama `confirmPayment`.
+- `order_not_payable` (ex.: pedido `expired`): log `error` para estorno manual.
 - Responde rápido ao gateway; o trabalho pesado (gerar PDF) vai para `waitUntil`.
 - Logs JSON do evento sem dados pessoais.
 - Testes: assinatura inválida, valor divergente, status não pago na API, webhook duplicado, webhook fora de ordem, sucesso.
@@ -200,7 +208,8 @@
 - Cron diário apaga `form_data`, e-mail e o PDF no R2 dos pedidos vencidos (30 dias), mantendo só dados anônimos para métricas (status, template, valor, datas). Processa em lotes.
 - Pedidos `draft` abandonados expiram antes (ex.: 7 dias).
 - Páginas: política de privacidade, termos de uso e aviso jurídico, ligadas no rodapé e no formulário.
-- Testes com relógio falso: o que vence é apagado, o que não vence fica, o PDF some do R2.
+- Ordem: apaga o PDF no R2 primeiro e só depois `erasePersonalData` (falha no R2 → tenta de novo no dia seguinte, sem PDF órfão).
+- Testes com relógio falso: o que vence é apagado, o que não vence fica, o PDF some do R2; falha no R2 mantém o `pdf_key`.
 **Conceito:** minimização de dados e retenção. 🔒
 
 ### T18. Endurecimento de segurança · M

@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { ORDER_STATUSES } from '../domain/orders';
+import { PAYMENT_METHODS, PAYMENT_PROVIDERS, PAYMENT_STATUSES } from '../domain/payments/payment';
 
 /**
  * Schema do banco (Cloudflare D1 / SQLite).
@@ -10,19 +12,12 @@ import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-cor
  *   npm run db:migrate:local → aplica no banco local do `npm run dev`
  */
 
-// TODO (T02): mover estas listas para src/domain, que passa a ser a fonte da verdade dos estados.
-export const ORDER_STATUSES = [
-  'draft',
-  'awaiting_payment',
-  'paid',
-  'delivered',
-  'expired',
-] as const;
-export const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded'] as const;
-export const PAYMENT_PROVIDERS = ['mercadopago', 'asaas'] as const;
-export const PAYMENT_METHODS = ['pix'] as const;
+// As listas de status vêm de src/domain (fonte da verdade); o banco só as aplica nos CHECKs.
 
-/** Monta `coluna IN ('a', 'b', ...)` para as restrições CHECK. */
+/**
+ * Monta `coluna IN ('a', 'b', ...)` para as restrições CHECK.
+ * Usa `sql.raw`: só com constantes do código, NUNCA com valor vindo de fora (SQL injection).
+ */
 function oneOf(column: string, values: readonly string[]) {
   return sql.raw(`${column} IN (${values.map((v) => `'${v}'`).join(', ')})`);
 }
@@ -78,7 +73,7 @@ export const payments = sqliteTable(
   ],
 );
 
-export type Order = typeof orders.$inferSelect;
-export type NewOrder = typeof orders.$inferInsert;
-export type Payment = typeof payments.$inferSelect;
-export type NewPayment = typeof payments.$inferInsert;
+export type OrderRow = typeof orders.$inferSelect;
+export type NewOrderRow = typeof orders.$inferInsert;
+export type PaymentRow = typeof payments.$inferSelect;
+export type NewPaymentRow = typeof payments.$inferInsert;
