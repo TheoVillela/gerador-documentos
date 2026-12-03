@@ -3,6 +3,8 @@ import { createApi } from '../../../src/api/app';
 import type { Deps } from '../../../src/api/deps';
 import { MAX_BODY_BYTES } from '../../../src/api/orders';
 import { newDraftOrder, RETENTION_DAYS } from '../../../src/domain/orders';
+import { LOCKED_TEXT } from '../../../src/domain/pdf';
+import type { DocumentTemplate } from '../../../src/domain/templates';
 import type {
   CaptchaResult,
   CaptchaVerifier,
@@ -11,10 +13,14 @@ import type {
 } from '../../../src/domain/ports';
 import { generateToken, hashToken, isValidTokenFormat } from '../../../src/domain/token';
 import { templates } from '../../../src/templates';
+import { recibo } from '../../../src/templates/recibo';
+import { bodyTexts, encodingsOf, everythingInPdf, readPdf } from '../helpers/pdf-reader';
 import { FakeClock } from '../helpers/fake-clock';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import {
   CPF_PAGADOR_DIGITOS,
+  CPF_RECEBEDOR_DIGITOS,
+  CPF_RECEBEDOR_MASCARA,
   FakeCaptcha,
   MARCADORES_PESSOAIS,
   reciboFormData,
@@ -690,5 +696,345 @@ describe('Logs nunca contêm dados do formulário', () => {
     await getCurrent(api, `Bearer ${generateToken()}`);
 
     expect(allLogLines().join('\n')).not.toContain(token);
+  });
+});
+
+describe('GET /api/orders/current/preview', () => {
+  function getPreview(api: Api, authorization?: string) {
+    return api.request('/api/orders/current/preview', {
+      headers: authorization === undefined ? {} : { authorization },
+    });
+  }
+
+  it('com o token certo, devolve o PDF com os cabeçalhos de conteúdo privado', async () => {
+    const { api, orders } = setup();
+    const { token } = await seedOrder(orders);
+
+    const res = await getPreview(api, `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/pdf');
+    expect(res.headers.get('content-disposition')).toBe('inline; filename="recibo-previa.pdf"');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+  });
+
+  it.each([
+    ['sem token', undefined],
+    ['token mal formado', 'Bearer lixo'],
+    ['token desconhecido', `Bearer ${generateToken()}`],
+  ])('%s → 404 not_found com no-store', async (_, authorization) => {
+    const { api, orders } = setup();
+    await seedOrder(orders);
+
+    const res = await getPreview(api, authorization);
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual(NOT_FOUND);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('pedido vencido → 404 not_found', async () => {
+    const { api, orders, clock } = setup();
+    const { token } = await seedOrder(orders);
+    clock.advance(RETENTION_DAYS * DAY_MS);
+
+    const res = await getPreview(api, `Bearer ${token}`);
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual(NOT_FOUND);
+  });
+
+  it('falha na geração → 500 preview_failed, log com o id do pedido e o nome do erro', async () => {
+    const { api, orders } = setup();
+    // Dado gravado que o schema não aceita mais: generate lança ZodError.
+    const { token, order } = await seedOrder(orders, {
+      formData: reciboFormData({ receiverDocument: '529.982.247-24' }),
+    });
+
+    const res = await getPreview(api, `Bearer ${token}`);
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'preview_failed' });
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const logs = allLogLines().join('\n');
+    expect(logs).toContain('"event":"order.preview_failed"');
+    expect(logs).toContain('"error":"ZodError"');
+    expect(logs).toContain(`"order_id":"${order.id}"`);
+    expectNoPersonalData(logs);
+    expect(logs).not.toContain(token);
+  });
+});
+
+describe('GET /api/orders/current/preview: pior caso', () => {
+  function getPreview(api: Api, authorization?: string, init: RequestInit = {}) {
+    return api.request('/api/orders/current/preview', {
+      ...init,
+      headers: authorization === undefined ? {} : { authorization },
+    });
+  }
+
+  /** Tudo que identifica uma resposta (para comparar os 404 entre si). */
+  async function snapshotOf(res: Response) {
+    return {
+      status: res.status,
+      body: await res.text(),
+      contentType: res.headers.get('content-type'),
+      cacheControl: res.headers.get('cache-control'),
+      contentDisposition: res.headers.get('content-disposition'),
+    };
+  }
+
+  /** Um template que falha na geração com dado pessoal na mensagem do erro. */
+  function failingTemplates(error: Error): Deps['templates'] {
+    const broken: DocumentTemplate = {
+      ...recibo,
+      generate: async () => {
+        throw error;
+      },
+    };
+    return { ...templates, latest: () => broken, get: () => broken };
+  }
+
+  describe('cabeçalho Authorization', () => {
+    it.each(['Bearer', 'bearer', 'BEARER', 'bEaReR'])(
+      'esquema "%s" (não diferencia maiúsculas) → 200',
+      async (scheme) => {
+        const { api, orders } = setup();
+        const { token } = await seedOrder(orders);
+
+        const res = await getPreview(api, `${scheme} ${token}`);
+
+        expect(res.status).toBe(200);
+      },
+    );
+
+    it('espaços nas pontas do valor são removidos pelo Fetch (Headers) → 200', async () => {
+      const { api, orders } = setup();
+      const { token } = await seedOrder(orders);
+
+      const res = await getPreview(api, `  Bearer ${token}  `);
+
+      expect(res.status).toBe(200);
+    });
+
+    it('todos os casos de não encontrado dão exatamente a mesma resposta 404 com no-store', async () => {
+      const { api, orders } = setup();
+      const { token, order } = await seedOrder(orders);
+      const vencido = await seedOrder(orders, {
+        expiresAt: new Date(new Date(AGORA).getTime() - 1),
+      });
+      const statusExpired = await seedOrder(orders, { status: 'expired' });
+      const apagado = await seedOrder(orders, { formData: null });
+
+      const headers: [string, string | undefined][] = [
+        ['sem Authorization', undefined],
+        ['Bearer vazio', 'Bearer '],
+        ['esquema Basic', `Basic ${token}`],
+        ['sem esquema', token],
+        ['dois espaços', `Bearer  ${token}`],
+        ['tab no lugar do espaço', `Bearer\t${token}`],
+        ['token com sufixo', `Bearer ${token}x`],
+        ['token truncado', `Bearer ${token.slice(0, -1)}`],
+        ['dois tokens', `Bearer ${token} ${token}`],
+        ['token em maiúsculas', `Bearer ${token.toUpperCase()}`],
+        ['hash do token (vazado do banco)', `Bearer ${order.tokenHash}`],
+        ['token mal formado', 'Bearer lixo'],
+        ['token muito longo', `Bearer ${'a'.repeat(8000)}`],
+        ['token desconhecido', `Bearer ${generateToken()}`],
+        ['pedido vencido', `Bearer ${vencido.token}`],
+        ['status expired', `Bearer ${statusExpired.token}`],
+        ['dados já apagados', `Bearer ${apagado.token}`],
+      ];
+      const responses = [];
+      for (const [caso, authorization] of headers) {
+        responses.push({ caso, ...(await snapshotOf(await getPreview(api, authorization))) });
+      }
+
+      const esperado = {
+        status: 404,
+        body: JSON.stringify(NOT_FOUND),
+        contentType: 'application/json',
+        cacheControl: 'no-store',
+        contentDisposition: null,
+      };
+      for (const r of responses) expect(r).toEqual({ caso: r.caso, ...esperado });
+    });
+
+    it('token na query string não é aceito (só no cabeçalho)', async () => {
+      const { api, orders } = setup();
+      const { token } = await seedOrder(orders);
+
+      const res = await api.request(`/api/orders/current/preview?token=${token}`);
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual(NOT_FOUND);
+    });
+  });
+
+  describe('sucesso', () => {
+    it.each(['draft', 'awaiting_payment', 'paid', 'delivered'] as const)(
+      'pedido em %s dentro do prazo → 200 com o PDF',
+      async (status) => {
+        const { api, orders } = setup();
+        const { token } = await seedOrder(orders, { status });
+
+        const res = await getPreview(api, `Bearer ${token}`);
+
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('application/pdf');
+      },
+    );
+
+    it('cabeçalhos: inline com nome fixo, nosniff, no-store e nenhum dado pessoal', async () => {
+      const { api, orders } = setup();
+      const { token, order } = await seedOrder(orders);
+
+      const res = await getPreview(api, `Bearer ${token}`);
+
+      expect(res.headers.get('content-disposition')).toBe('inline; filename="recibo-previa.pdf"');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const allHeaders = JSON.stringify([...res.headers.entries()]);
+      expectNoPersonalData(allHeaders);
+      expect(allHeaders).not.toContain(token);
+      expect(allHeaders).not.toContain(order.id);
+    });
+
+    it('o PDF devolvido é a prévia do pedido: com caixa, sem nome nem CPF de quem recebe', async () => {
+      const { api, orders } = setup();
+      const { token } = await seedOrder(orders);
+
+      const res = await getPreview(api, `Bearer ${token}`);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+
+      const { pages } = await readPdf(bytes);
+      const text = pages.flatMap((p) => bodyTexts(p).map((t) => t.text)).join(' ');
+      expect(text).toContain('Zzqpagador'); // é o pedido certo
+      expect(text).toContain(LOCKED_TEXT);
+      const dump = await everythingInPdf(bytes);
+      for (const hidden of ['Zzqrecebedora', CPF_RECEBEDOR_MASCARA, CPF_RECEBEDOR_DIGITOS]) {
+        for (const encoded of encodingsOf(hidden)) expect(dump).not.toContain(encoded);
+      }
+    });
+
+    it('a prévia não altera o pedido (status, dados e pdfKey continuam iguais)', async () => {
+      const { api, orders } = setup();
+      const { token } = await seedOrder(orders);
+      const antes = orders.all();
+
+      await getPreview(api, `Bearer ${token}`);
+
+      expect(orders.all()).toEqual(antes);
+    });
+
+    it('sucesso e 404 não logam o token nem dados do formulário', async () => {
+      const { api, orders } = setup();
+      const { token } = await seedOrder(orders);
+
+      await getPreview(api, `Bearer ${token}`);
+      await getPreview(api, `Bearer ${generateToken()}`);
+
+      const logs = allLogLines().join('\n');
+      expect(logs).not.toContain(token);
+      expectNoPersonalData(logs);
+    });
+  });
+
+  describe('falha na geração → 500', () => {
+    it('o log tem só level, event, id do pedido e o nome do erro, mesmo com dado pessoal na mensagem', async () => {
+      const { api, orders, deps } = setup();
+      const { token, order } = await seedOrder(orders);
+      deps.templates = failingTemplates(
+        new TypeError(`falhou em Zzqpagador ${CPF_PAGADOR_DIGITOS} token=${token}`),
+      );
+
+      await getPreview(api, `Bearer ${token}`);
+
+      const lines = allLogLines();
+      expect(lines.map((l) => JSON.parse(l))).toEqual([
+        { level: 'error', event: 'order.preview_failed', order_id: order.id, error: 'TypeError' },
+      ]);
+      const logs = lines.join('\n');
+      expectNoPersonalData(logs);
+      expect(logs).not.toContain(token);
+      expect(logs).not.toContain(order.tokenHash);
+    });
+
+    it('a resposta é só { error: "preview_failed" }, sem mensagem, nome do erro nem stack', async () => {
+      const { api, orders, deps } = setup();
+      const { token } = await seedOrder(orders);
+      deps.templates = failingTemplates(new RangeError(`Zzqpagador ${CPF_PAGADOR_DIGITOS}`));
+
+      const res = await getPreview(api, `Bearer ${token}`);
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get('content-type')).toBe('application/json');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('content-disposition')).toBeNull();
+      const text = await res.text();
+      expect(text).toBe(JSON.stringify({ error: 'preview_failed' }));
+    });
+
+    it('template da versão gravada sumiu do registro → 500 preview_failed com log "Error"', async () => {
+      const { api, orders } = setup();
+      const { token, order } = await seedOrder(orders, { templateVersion: 99 });
+
+      const res = await getPreview(api, `Bearer ${token}`);
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: 'preview_failed' });
+      expect(allLogLines().map((l) => JSON.parse(l))).toEqual([
+        { level: 'error', event: 'order.preview_failed', order_id: order.id, error: 'Error' },
+      ]);
+    });
+
+    it('falha do banco na busca vai para o tratador global: 500 internal_error, sem detalhe no log', async () => {
+      const { api, orders } = setup();
+      const { token } = await seedOrder(orders);
+      vi.spyOn(orders, 'findByTokenHash').mockRejectedValue(
+        new Error(`D1_ERROR: SELECT ... Zzqpagador ${CPF_PAGADOR_DIGITOS}`),
+      );
+
+      const res = await getPreview(api, `Bearer ${token}`);
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: 'internal_error' });
+      const lines = allLogLines();
+      expect(lines.map((l) => JSON.parse(l))).toEqual([
+        { level: 'error', event: 'api.unhandled_error', error: 'Error' },
+      ]);
+      const logs = lines.join('\n');
+      expectNoPersonalData(logs);
+      expect(logs).not.toContain(token);
+    });
+  });
+
+  describe('outros métodos', () => {
+    it('HEAD responde como o GET (status e cabeçalhos), sem corpo', async () => {
+      const { api, orders } = setup();
+      const { token } = await seedOrder(orders);
+
+      const res = await getPreview(api, `Bearer ${token}`, { method: 'HEAD' });
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/pdf');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect((await res.arrayBuffer()).byteLength).toBe(0);
+    });
+
+    it.each(['POST', 'PUT', 'DELETE'])('%s → 404 not_found, sem gerar PDF', async (method) => {
+      const { api, orders } = setup();
+      const { token } = await seedOrder(orders);
+      const generate = vi.spyOn(recibo, 'generate');
+
+      const res = await getPreview(api, `Bearer ${token}`, { method });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual(NOT_FOUND);
+      expect(generate).not.toHaveBeenCalled();
+    });
   });
 });

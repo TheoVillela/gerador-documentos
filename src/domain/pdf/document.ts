@@ -50,6 +50,11 @@ const MUTED_COLOR = rgb(0.4, 0.4, 0.4);
 export const LEGAL_NOTICE = 'Modelo de documento. Não substitui orientação jurídica.';
 export const WATERMARK_TEXT = 'PRÉVIA - SEM VALOR';
 export const PREVIEW_FOOTER = 'PRÉVIA - documento liberado após o pagamento.';
+/** Texto da caixa que substitui um trecho bloqueado na prévia (`PdfBuilder.locked`). */
+export const LOCKED_TEXT = 'Trecho liberado após o pagamento';
+/** Altura fixa da caixa do trecho bloqueado, em pontos (ver `PdfBuilder.locked`). */
+const LOCKED_HEIGHT = 3 * SIZE.body * LINE_HEIGHT;
+const LOCKED_FILL = rgb(0.94, 0.94, 0.94);
 
 export class PdfTooLongError extends Error {
   override name = 'PdfTooLongError';
@@ -66,7 +71,7 @@ export interface PdfOptions {
    */
   title: string;
   /** `true` na prévia: marca d'água diagonal em todas as páginas e aviso no rodapé. */
-  watermark: boolean;
+  preview: boolean;
   /** Data de criação gravada nos metadados (venha do `Clock`, não de `new Date()`). */
   createdAt: Date;
 }
@@ -161,6 +166,47 @@ export class PdfBuilder {
   }
 
   /**
+   * Trecho que só sai no PDF pago (ex.: frase de quitação, assinatura).
+   *
+   * No PDF final, só executa `draw(this)`. Na prévia, `draw` NÃO é executado: o
+   * conteúdo nunca entra nos bytes do arquivo, então remover a marca d'água (ou
+   * extrair o texto) não entrega o documento. No lugar sai uma caixa de altura
+   * FIXA com `LOCKED_TEXT`; a altura não depende do conteúdo escondido, para a
+   * prévia não revelar o tamanho do trecho (ex.: o comprimento de um nome).
+   * Consequência: na prévia, o que vem depois pode cair em outra posição ou
+   * página do que no final; a prévia mostra o layout aproximado, não o exato.
+   */
+  locked(draw: (pdf: this) => void): this {
+    if (!this.options.preview) {
+      draw(this);
+      return this;
+    }
+    this.ensureSpace(LOCKED_HEIGHT);
+    this.y -= LOCKED_HEIGHT;
+    this.page.drawRectangle({
+      x: LAYOUT.margin,
+      y: this.y,
+      width: LAYOUT.contentWidth,
+      height: LOCKED_HEIGHT,
+      color: LOCKED_FILL,
+      borderColor: MUTED_COLOR,
+      borderWidth: 0.7,
+    });
+    const font = this.fonts.regular;
+    const width = font.widthOfTextAtSize(LOCKED_TEXT, SIZE.body);
+    this.page.drawText(LOCKED_TEXT, {
+      x: (LAYOUT.width - width) / 2,
+      // Centro vertical aproximado: a linha de base fica ~1/3 do corpo abaixo do meio.
+      y: this.y + LOCKED_HEIGHT / 2 - SIZE.body / 3,
+      font,
+      size: SIZE.body,
+      color: MUTED_COLOR,
+    });
+    this.space(SIZE.body / 2);
+    return this;
+  }
+
+  /**
    * Espaço vertical, em pontos. Nunca abre página: só desce o cursor (no máximo
    * até o fim da área útil). Quem abre página é o próximo conteúdo que não couber;
    * assim um espaço no fim do documento não gera uma página só com rodapé.
@@ -177,7 +223,7 @@ export class PdfBuilder {
     const pages = this.doc.getPages();
     pages.forEach((page, i) => {
       this.drawFooter(page, i + 1, pages.length);
-      if (this.options.watermark) this.drawWatermark(page);
+      if (this.options.preview) this.drawWatermark(page);
     });
     this.doc.setTitle(this.options.title);
     this.doc.setProducer('gerador-documentos');
@@ -231,7 +277,7 @@ export class PdfBuilder {
   private drawFooter(page: PDFPage, number: number, total: number) {
     const y = LAYOUT.footerY;
     const font = this.fonts.regular;
-    const notice = this.options.watermark ? `${PREVIEW_FOOTER} ${LEGAL_NOTICE}` : LEGAL_NOTICE;
+    const notice = this.options.preview ? `${PREVIEW_FOOTER} ${LEGAL_NOTICE}` : LEGAL_NOTICE;
     page.drawText(notice, { x: LAYOUT.margin, y, font, size: SIZE.footer, color: MUTED_COLOR });
     const pageLabel = `Página ${number} de ${total}`;
     const width = font.widthOfTextAtSize(pageLabel, SIZE.footer);

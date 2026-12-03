@@ -6,6 +6,7 @@ export {
   LEGAL_NOTICE,
   WATERMARK_TEXT,
   PREVIEW_FOOTER,
+  LOCKED_TEXT,
   PAGE_WIDTH,
   PAGE_HEIGHT,
 } from './document';

@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PDFDocument, StandardFonts, type PDFFont } from 'pdf-lib';
 import {
   LAYOUT,
   LEGAL_NOTICE,
+  LOCKED_TEXT,
   MAX_PAGES,
   PAGE_HEIGHT,
   PAGE_WIDTH,
@@ -11,7 +12,14 @@ import {
   PdfTooLongError,
   WATERMARK_TEXT,
 } from '../../../../src/domain/pdf';
-import { bodyTexts, readPdf, widthOf, type PageContent } from './helpers/pdf-reader';
+import {
+  bodyTexts,
+  encodingsOf,
+  everythingInPdf,
+  readPdf,
+  widthOf,
+  type PageContent,
+} from '../../helpers/pdf-reader';
 
 const MARGIN = LAYOUT.margin;
 const TOLERANCE = 0.01;
@@ -28,11 +36,11 @@ const LOREM =
 
 async function build(
   fill: (b: PdfBuilder) => void,
-  options: { title?: string; watermark?: boolean; createdAt?: Date } = {},
+  options: { title?: string; preview?: boolean; createdAt?: Date } = {},
 ): Promise<Uint8Array> {
   const builder = await PdfBuilder.create({
     title: options.title ?? 'Recibo',
-    watermark: options.watermark ?? false,
+    preview: options.preview ?? false,
     createdAt: options.createdAt ?? CREATED_AT,
   });
   fill(builder);
@@ -190,7 +198,7 @@ describe('PdfBuilder: texto no PDF', () => {
   it('rótulo de campo mais largo que a página dá erro em vez de travar', async () => {
     const builder = await PdfBuilder.create({
       title: 'x',
-      watermark: false,
+      preview: false,
       createdAt: CREATED_AT,
     });
     expect(() => builder.field('Rótulo'.repeat(40), 'valor')).toThrow(RangeError);
@@ -256,14 +264,14 @@ describe('PdfBuilder: limites da página', () => {
 });
 
 describe('PdfBuilder: várias páginas e rodapé', () => {
-  async function longDocument(watermark = false) {
+  async function longDocument(preview = false) {
     return readPdf(
       await build(
         (b) => {
           b.heading('Contrato de prestação de serviços');
           for (let i = 1; i <= 60; i++) b.subheading(`Cláusula ${i}ª`).paragraph(LOREM);
         },
-        { watermark },
+        { preview },
       ),
     );
   }
@@ -306,14 +314,14 @@ describe("PdfBuilder: marca d'água", () => {
   const watermarkTexts = (page: PageContent) => page.texts.filter((t) => t.text === WATERMARK_TEXT);
 
   it("a prévia tem marca d'água diagonal na página", async () => {
-    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { watermark: true }));
+    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { preview: true }));
     const marks = watermarkTexts(pages[0]!);
     expect(marks.length).toBeGreaterThan(0);
     for (const m of marks) expect(m.rotated).toBe(true);
   });
 
   it("a marca d'água se repete em grade (difícil de recortar)", async () => {
-    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { watermark: true }));
+    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { preview: true }));
     const marks = watermarkTexts(pages[0]!);
     expect(new Set(marks.map((m) => Math.round(m.y))).size).toBeGreaterThan(3);
     expect(new Set(marks.map((m) => Math.round(m.x))).size).toBeGreaterThan(2);
@@ -324,7 +332,7 @@ describe("PdfBuilder: marca d'água", () => {
       (b) => {
         for (let i = 0; i < 60; i++) b.paragraph(LOREM);
       },
-      { watermark: true },
+      { preview: true },
     );
     const { pages } = await readPdf(bytes);
     expect(pages.length).toBeGreaterThan(1);
@@ -332,7 +340,7 @@ describe("PdfBuilder: marca d'água", () => {
   });
 
   it("o PDF final não tem marca d'água", async () => {
-    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { watermark: false }));
+    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { preview: false }));
     expect(watermarkTexts(pages[0]!)).toEqual([]);
     expect(pages[0]!.texts.filter((t) => t.rotated)).toEqual([]);
   });
@@ -346,7 +354,7 @@ describe("PdfBuilder: marca d'água", () => {
         (b) => {
           for (let i = 0; i < 60; i++) b.paragraph(LOREM);
         },
-        { watermark: false },
+        { preview: false },
       ),
     );
     for (const page of pages) expect(page.raw).not.toContain(encoded);
@@ -354,24 +362,24 @@ describe("PdfBuilder: marca d'água", () => {
 
   it("prévia e final têm o mesmo conteúdo, só muda a marca d'água e o rodapé", async () => {
     const fill = (b: PdfBuilder) => b.heading('Recibo').field('Nome', NAME).paragraph(LOREM);
-    const preview = await readPdf(await build(fill, { watermark: true }));
-    const final = await readPdf(await build(fill, { watermark: false }));
+    const preview = await readPdf(await build(fill, { preview: true }));
+    const final = await readPdf(await build(fill, { preview: false }));
     const content = (p: PageContent) => contentOf(p).map((t) => t.text);
     expect(content(preview.pages[0]!)).toEqual(content(final.pages[0]!));
   });
 
   it('o rodapé da prévia avisa que é prévia e mantém o aviso jurídico', async () => {
-    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { watermark: true }));
+    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { preview: true }));
     expect(textsOf(pages[0]!)).toContain(`${PREVIEW_FOOTER} ${LEGAL_NOTICE}`);
   });
 
   it('o rodapé do PDF final não fala em prévia', async () => {
-    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { watermark: false }));
+    const { pages } = await readPdf(await build((b) => b.paragraph(LOREM), { preview: false }));
     for (const t of textsOf(pages[0]!)) expect(t).not.toContain('PRÉVIA');
   });
 
   it("a marca d'água usa a mesma fonte do negrito do corpo (não dá para filtrar pela fonte)", async () => {
-    const { pages } = await readPdf(await build((b) => b.heading('Recibo'), { watermark: true }));
+    const { pages } = await readPdf(await build((b) => b.heading('Recibo'), { preview: true }));
     const fonts = new Set(pages[0]!.texts.filter((t) => t.rotated).map((t) => t.font));
     expect([...fonts]).toEqual(['Times-Bold']);
   });
@@ -454,8 +462,8 @@ describe('PdfBuilder: metadados e determinismo', () => {
   it('a mesma entrada com o mesmo createdAt gera bytes idênticos', async () => {
     const fill = (b: PdfBuilder) =>
       b.heading('Recibo').field('Nome', NAME).paragraph(LOREM).signature(NAME, CPF);
-    const first = await build(fill, { watermark: true });
-    const second = await build(fill, { watermark: true });
+    const first = await build(fill, { preview: true });
+    const second = await build(fill, { preview: true });
     expect(Buffer.from(first).equals(Buffer.from(second))).toBe(true);
   });
 
@@ -469,7 +477,7 @@ describe('PdfBuilder: metadados e determinismo', () => {
   it('chamar finish() duas vezes é recusado', async () => {
     const builder = await PdfBuilder.create({
       title: 'Recibo',
-      watermark: false,
+      preview: false,
       createdAt: CREATED_AT,
     });
     builder.paragraph('x');
@@ -586,7 +594,7 @@ describe('PdfBuilder: teto de páginas (MAX_PAGES)', () => {
     const perPage = await linesPerPage();
     const builder = await PdfBuilder.create({
       title: 'Recibo',
-      watermark: false,
+      preview: false,
       createdAt: CREATED_AT,
     });
     const text = Array(perPage * MAX_PAGES + 1)
@@ -598,7 +606,7 @@ describe('PdfBuilder: teto de páginas (MAX_PAGES)', () => {
   it('o erro se chama PdfTooLongError e cita o limite', async () => {
     const builder = await PdfBuilder.create({
       title: 'Recibo',
-      watermark: false,
+      preview: false,
       createdAt: CREATED_AT,
     });
     try {
@@ -614,9 +622,219 @@ describe('PdfBuilder: teto de páginas (MAX_PAGES)', () => {
   it('textarea cheio de linhas em branco falha rápido em vez de gerar páginas sem fim', async () => {
     const builder = await PdfBuilder.create({
       title: 'Recibo',
-      watermark: true,
+      preview: true,
       createdAt: CREATED_AT,
     });
     expect(() => builder.paragraph('\n'.repeat(100_000))).toThrow(PdfTooLongError);
+  });
+});
+
+describe('PdfBuilder: trecho bloqueado (locked)', () => {
+  const SECRET = 'Zzqtrecho secreto da quitação';
+  const fill = (b: PdfBuilder) =>
+    b.paragraph(LOREM).locked((p) => p.paragraph(SECRET).signature(NAME, CPF));
+  const allTextOf = (pages: PageContent[]) =>
+    pages.flatMap((page) => page.texts.map((t) => t.text)).join(' ');
+
+  it('na prévia, o conteúdo bloqueado não entra no PDF e sai a caixa', async () => {
+    const { pages } = await readPdf(await build(fill, { preview: true }));
+    const text = allTextOf(pages);
+    expect(text).not.toContain('Zzqtrecho');
+    expect(text).not.toContain(NAME);
+    expect(text).not.toContain(CPF);
+    expect(text).toContain(LOCKED_TEXT);
+    // Nem a linha da assinatura (as linhas que sobram são a borda da caixa, da largura do conteúdo).
+    const signatureWidth = LAYOUT.contentWidth * 0.6;
+    const widths = pages[0]!.lines.map((l) => Math.abs(l.x2 - l.x1));
+    for (const w of widths) expect(Math.abs(w - signatureWidth)).toBeGreaterThan(1);
+  });
+
+  it('no PDF final, o conteúdo sai e a caixa não', async () => {
+    const { pages } = await readPdf(await build(fill, { preview: false }));
+    const text = allTextOf(pages);
+    expect(text).toContain(SECRET);
+    expect(text).toContain(NAME);
+    expect(text).not.toContain(LOCKED_TEXT);
+  });
+
+  it('na prévia, a altura da caixa não depende do tamanho do conteúdo escondido', async () => {
+    const after = async (hidden: string) => {
+      const { pages } = await readPdf(
+        await build((b) => b.locked((p) => p.paragraph(hidden)).paragraph('Depois'), {
+          preview: true,
+        }),
+      );
+      return bodyTexts(pages[0]!).find((t) => t.text === 'Depois')?.y;
+    };
+    expect(await after('curto')).toBe(await after(LOREM.repeat(5)));
+  });
+});
+
+describe('PdfBuilder: trecho bloqueado (locked), pior caso', () => {
+  /** Marcadores ASCII de uma palavra só (a quebra de linha nunca os parte ao meio). */
+  const MARKERS = ['Zzqsegredonome', 'Zzqsegredodoc', '98765432100'];
+  const fillWithSecrets = (b: PdfBuilder) =>
+    b
+      .heading('Recibo')
+      .paragraph(LOREM)
+      .locked((p) =>
+        p
+          .paragraph(`Texto ${MARKERS[0]} bloqueado`)
+          .signature(MARKERS[0]!, `${MARKERS[1]} ${MARKERS[2]}`),
+      )
+      .paragraph('Depois do trecho.');
+
+  /** Onde cada marcador aparece no arquivo (em qualquer codificação). */
+  async function markersFoundIn(bytes: Uint8Array): Promise<string[]> {
+    const dump = await everythingInPdf(bytes);
+    return MARKERS.filter((m) => encodingsOf(m).some((e) => dump.includes(e)));
+  }
+
+  /** Página e retângulo de cada caixa do trecho bloqueado (uma por página no máximo, aqui). */
+  function lockedBoxes(pages: PageContent[]) {
+    return pages.flatMap((page, index) =>
+      page.rects.map((rect) => ({
+        index,
+        rect,
+        label: bodyTexts(page).find((t) => t.text === LOCKED_TEXT),
+      })),
+    );
+  }
+
+  it('na prévia, a função do trecho nem é executada', async () => {
+    const draw = vi.fn();
+
+    await build((b) => b.paragraph('x').locked(draw), { preview: true });
+
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('no PDF final, a função do trecho é executada uma vez, com o próprio builder', async () => {
+    const draw = vi.fn();
+    let builder: PdfBuilder | undefined;
+
+    await build(
+      (b) => {
+        builder = b;
+        b.locked(draw);
+      },
+      { preview: false },
+    );
+
+    expect(draw).toHaveBeenCalledOnce();
+    expect(draw).toHaveBeenCalledWith(builder);
+  });
+
+  it('na prévia, o conteúdo bloqueado não está em nenhum lugar do arquivo (streams descomprimidos, objetos, metadados, bytes crus)', async () => {
+    const bytes = await build(fillWithSecrets, { preview: true });
+
+    expect(await markersFoundIn(bytes)).toEqual([]);
+  });
+
+  it('controle da busca: no PDF final, os mesmos marcadores são encontrados', async () => {
+    const bytes = await build(fillWithSecrets, { preview: false });
+
+    expect(await markersFoundIn(bytes)).toEqual(MARKERS);
+  });
+
+  it('controle da busca: o título dos metadados (UTF-16) é encontrado no arquivo', async () => {
+    const dump = await everythingInPdf(
+      await build((b) => b.paragraph('x'), { title: 'Zzqtitulo' }),
+    );
+
+    expect(encodingsOf('Zzqtitulo').some((e) => dump.includes(e))).toBe(true);
+  });
+
+  it('no PDF final não há caixa nem o texto da caixa', async () => {
+    const bytes = await build(fillWithSecrets, { preview: false });
+    const { pages } = await readPdf(bytes);
+
+    expect(pages.flatMap((p) => p.rects)).toEqual([]);
+    const dump = await everythingInPdf(bytes);
+    const lockedHex = Buffer.from(LOCKED_TEXT, 'latin1').toString('hex');
+    expect(dump).not.toContain(lockedHex);
+  });
+
+  it('na prévia, a caixa ocupa a largura da área de conteúdo e o texto fica dentro dela', async () => {
+    const { pages } = await readPdf(await build(fillWithSecrets, { preview: true }));
+
+    const [box] = lockedBoxes(pages);
+    expect(box!.rect.x).toBeCloseTo(LAYOUT.margin, 2);
+    expect(box!.rect.width).toBeCloseTo(LAYOUT.contentWidth, 2);
+    expect(box!.label!.y).toBeGreaterThan(box!.rect.y);
+    expect(box!.label!.y).toBeLessThan(box!.rect.y + box!.rect.height);
+  });
+
+  it('a caixa nunca é partida entre páginas nem invade o rodapé, em qualquer posição perto do fim', async () => {
+    const pageCounts = new Set<number>();
+    for (const offset of OFFSETS) {
+      const { pages } = await readPdf(
+        await build(
+          (b) =>
+            b
+              .paragraph('Início.')
+              .space(offset)
+              .locked(() => {}),
+          { preview: true },
+        ),
+      );
+      pageCounts.add(pages.length);
+      const boxes = lockedBoxes(pages);
+      expect({ offset, boxes: boxes.length }).toEqual({ offset, boxes: 1 });
+      const { index, rect, label } = boxes[0]!;
+      // Caixa e texto na mesma página, inteiros dentro da área útil.
+      expect({ offset, label: label !== undefined }).toEqual({ offset, label: true });
+      expect(rect.y, `offset ${offset}`).toBeGreaterThanOrEqual(LAYOUT.bottom - TOLERANCE);
+      expect(rect.y + rect.height, `offset ${offset}`).toBeLessThanOrEqual(LAYOUT.top + TOLERANCE);
+      // Se foi para a segunda página, a primeira não ficou vazia e a caixa abre a página.
+      if (index === 1) expect(rect.y + rect.height).toBeCloseTo(LAYOUT.top, 2);
+      const empty = pages.flatMap((p, i) => (hasContent(p) ? [] : [i + 1]));
+      expect({ offset, emptyPages: empty }).toEqual({ offset, emptyPages: [] });
+    }
+    expect([...pageCounts].sort(), 'a varredura cruza a quebra de página').toEqual([1, 2]);
+  });
+
+  it('a caixa tem a mesma altura em qualquer página e com qualquer conteúdo escondido', async () => {
+    const heights = new Set<number>();
+    for (const hidden of ['', 'curto', LOREM.repeat(20), 'W'.repeat(2000)]) {
+      for (const offset of [0, 600, 690]) {
+        const { pages } = await readPdf(
+          await build((b) => b.space(offset).locked((p) => p.paragraph(hidden)), {
+            preview: true,
+          }),
+        );
+        for (const { rect } of lockedBoxes(pages)) heights.add(Number(rect.height.toFixed(3)));
+      }
+    }
+    expect(heights.size).toBe(1);
+  });
+
+  it('na prévia, conteúdo escondido que daria mais de MAX_PAGES páginas não estoura o teto', async () => {
+    const huge = 'x\n'.repeat(5000); // no final, isto passaria de MAX_PAGES
+    const preview = await readPdf(
+      await build((b) => b.locked((p) => p.paragraph(huge)), { preview: true }),
+    );
+    expect(preview.pages).toHaveLength(1);
+
+    const builder = await PdfBuilder.create({ title: 'x', preview: false, createdAt: CREATED_AT });
+    expect(() => builder.locked((p) => p.paragraph(huge))).toThrow(PdfTooLongError);
+  });
+
+  it('vários trechos bloqueados viram várias caixas, e a prévia continua com marca d’água e rodapé de prévia em todas as páginas', async () => {
+    const { pages } = await readPdf(
+      await build(
+        (b) => {
+          for (let i = 0; i < 30; i++) b.paragraph(LOREM).locked(() => {});
+        },
+        { preview: true },
+      ),
+    );
+
+    expect(pages.length).toBeGreaterThan(1);
+    expect(lockedBoxes(pages)).toHaveLength(30);
+    for (const page of pages) {
+      expect(page.texts.some((t) => t.text === WATERMARK_TEXT && t.rotated)).toBe(true);
+      expect(textsOf(page)).toContain(`${PREVIEW_FOOTER} ${LEGAL_NOTICE}`);
+    }
   });
 });

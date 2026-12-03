@@ -25,8 +25,8 @@ flowchart LR
 1. A pessoa abre `/recibo` (uma página estática, rápida e boa para o Google).
 2. Preenche o formulário. A validação roda no navegador e é repetida no servidor.
 3. `POST /api/orders` cria o pedido com status `draft` e devolve um token secreto.
-4. `GET /api/orders/:token/preview` gera o PDF **com marca d'água**.
-5. `POST /api/orders/:token/checkout` cria a cobrança Pix no gateway e mostra o QR Code. O status vai para `awaiting_payment`.
+4. `GET /api/orders/current/preview` (token no cabeçalho `Authorization: Bearer`) gera o PDF **com marca d'água** e trechos bloqueados.
+5. `POST /api/orders/current/checkout` (token no `Authorization: Bearer`) cria a cobrança Pix no gateway e mostra o QR Code. O status vai para `awaiting_payment`.
 6. A pessoa paga. O gateway chama o nosso **webhook**, nós conferimos a assinatura e consultamos o gateway para confirmar. O status vai para `paid`.
 7. Geramos o PDF final, salvamos no R2 e enviamos o link por e-mail. O status vai para `delivered`.
 8. Enquanto isso, a tela do usuário consulta o status a cada poucos segundos e libera o botão "Baixar".
@@ -222,11 +222,12 @@ Hono e Astro rodam em Node, Bun, Vercel ou VPS. O R2 é compatível com a API do
 - **Contrato de erro da API (T08):** `{ error: '<codigo>' }`; formulário inválido devolve 422 com `fields: [{ path, message }]` só de campos conhecidos (o nome de uma chave desconhecida nunca volta). Template desconhecido é 422 (a rota existe; o problema é um valor do corpo).
 - **Logger tipado (`src/infra/log.ts`, T08).** Lista fechada de campos (`event`, `order_id`, `template_id`, `error`...): `formData` ou `email` nem compilam como campo de log. Erro sempre como `err.name`, nunca a mensagem.
 - **Segredos declarados no `wrangler.jsonc` (`secrets.required`, T08).** O tipo `Env` sai do arquivo de configuração, não do `.dev.vars` local (que o CI não tem).
+- **Prévia do documento (T09, 03/12/2026).** Formato: PDF com trechos bloqueados (`PdfBuilder.locked`). O conteúdo bloqueado **nunca é desenhado** (não está no arquivo, nem escondido); no lugar vai uma caixa de altura fixa, para a prévia não revelar o tamanho do texto (por isso o layout depois da caixa é aproximado). Gerada sob demanda a cada pedido e **nunca guardada no R2** (barata de gerar; guardar só aumentaria o que a LGPD manda apagar). Sem Turnstile na prévia: o token já prova que o pedido é da pessoa; em troca, **rate limit é obrigatório antes de produção** (#18). Pedido `paid`/`delivered` continua vendo a prévia (não faz mal; a #14 pode redirecionar para o download). Falha na geração vira 500 `preview_failed` com `order_id` no log; falha do banco vai para o tratador global. O recibo v1 final ficou congelado por snapshot estrutural (texto, posição, fonte) + hash dos bytes. **Para os contratos:** bloquear mais que a assinatura (ex.: as cláusulas padrão depois da 1ª), senão a prévia já entrega o documento.
 - **Sessões do Astro desligadas (`session: false`) e `imageService: 'passthrough'`**: evita criar um KV `SESSION` e um binding de Cloudflare Images que não usamos.
 
 ## 11. Em aberto (decidir junto)
 - **Gateway Pix:** Mercado Pago ou Asaas. Comparar taxa, sandbox e documentação na tarefa de pagamento.
 - **Preço por documento:** sugestão para testar: R$ 9,90 a R$ 19,90.
 - **Nome e domínio** do site.
-- **Formato da prévia (decidir antes da T09).** Hoje a prévia é o PDF completo com marca d'água por cima. A marca usa a mesma fonte do corpo e o rodapé diz "PRÉVIA", mas **quem tem o arquivo consegue removê-la** (e o texto pode ser copiado). Opções: (a) prévia em PDF com todos os dados digitados, mas o texto padrão cortado depois da 1ª cláusula ("[disponível após o pagamento]"): protege de verdade e é barato (recomendado); (b) prévia em HTML; (c) aceitar o risco no MVP (público pouco técnico, R$ 9,90 a R$ 19,90).
+- ~~**Formato da prévia (decidir antes da T09).**~~ **Decidido na T09 (03/12/2026): opção (a), ver a seção 10.** Antes, a prévia é o PDF completo com marca d'água por cima. A marca usa a mesma fonte do corpo e o rodapé diz "PRÉVIA", mas **quem tem o arquivo consegue removê-la** (e o texto pode ser copiado). Opções: (a) prévia em PDF com todos os dados digitados, mas o texto padrão cortado depois da 1ª cláusula ("[disponível após o pagamento]"): protege de verdade e é barato (recomendado); (b) prévia em HTML; (c) aceitar o risco no MVP (público pouco técnico, R$ 9,90 a R$ 19,90).
 - **Visual:** direção de design (cores, tipografia, tom). Fazer um protótipo das telas antes de codar o front.
