@@ -99,7 +99,7 @@
 - Valor por extenso em reais ("R$ 150,00 (cento e cinquenta reais)") com testes de casos difíceis (centavos, mil, milhão, zero).
 - Teste "snapshot" do texto do recibo gerado com dados fictícios.
 - `formatCpf`/`formatCnpj`/`formatCep` em `br.ts` para o PDF; `cpfOrCnpjField` devolve 11 (CPF) ou 14 (CNPJ) caracteres.
-- Limite relativo de data ("até hoje") via `check` do template, com a data vinda do `Clock` (nunca `Date.now()` escondido no domínio).
+- ~~Limite relativo de data ("até hoje")~~ → decidido em 03/12/2026: o recibo aceita data futura (recibo de aluguel costuma ser preparado antes do pagamento); faixa fixa 2000-01-01 a 2100-12-31. Se um documento futuro precisar de limite relativo, o schema terá de receber o `Clock` (hoje ele é fixo).
 - `PdfBuilder.create({ title: meta.name, createdAt: clock.now(), ... })`: título dos metadados sempre do `meta`, nunca dado da pessoa.
 - Teste de "pior entrada": todos os campos no `maxLength` (inclusive textarea cheio de linhas em branco) gera PDF abaixo de `MAX_PAGES`; se precisar, limitar o número de linhas do textarea no schema.
 - Rótulos de `field()` curtos (rótulo mais largo que a página lança `RangeError`).
@@ -114,10 +114,12 @@
 **Feito quando:**
 - `POST` valida `template_id` + dados com o schema do template, verifica o Turnstile **no servidor**, cria o pedido `draft` com `template_version` e preço, devolve o token (uma única vez).
 - `GET` devolve só o status e o que a tela precisa (sem dados pessoais desnecessários). Token desconhecido → 404.
-- Limite de tamanho do corpo da requisição (ex.: 64 KB); erros em JSON `{ error: '<codigo>' }`.
+- Limite de tamanho do corpo da requisição **antes** de interpretar o JSON (`bodyLimit` do Hono, ~16 KB); erros em JSON `{ error: '<codigo>' }`.
 - Erro de validação: `{ error: 'invalid_form', fields: [{ path, message }] }` só com campos conhecidos; chave extra devolve só o código (o Zod repete o NOME da chave, que pode trazer dado pessoal). Nunca logar `error.issues` nem os dados.
 - Token mal formado responde o mesmo 404 de token inexistente (`isValidTokenFormat` antes de `hashToken`, que lança).
 - Decidir onde o token trafega: no path ele aparece nos logs de requisição do Workers. Opções: header `Authorization: Bearer` nas chamadas de API ou aceitar o risco e registrar em `architecture.md`.
+- Gravar o `form_data` normalizado (saída do `schema.parse`) + `template_version`, nunca o corpo bruto. Todo o `form_data` é dado pessoal (texto livre pode ter endereço ou CPF de terceiros): nunca logar nem "só a descrição".
+- Zod: nunca ligar `reportInput` (as issues não podem carregar o valor digitado).
 - Logger estruturado com tipo de campos permitidos (`order_id`, `status`, `template_id`, `duration_ms`...), para que `formData`/`email` não compilem como campo de log.
 - Segredo `TURNSTILE_SECRET_KEY` (chave de teste local).
 - Testes da API com fakes: dados inválidos, Turnstile recusado, token errado, sucesso.
@@ -129,8 +131,10 @@
 - Só funciona com token válido; cabeçalhos `Content-Type`, `Content-Disposition: inline`, `Cache-Control: no-store`.
 - Prévia nunca é salva no R2 (gerada sob demanda).
 - **Antes:** decidir o formato da prévia (`architecture.md` seção 11: PDF com texto padrão cortado, HTML ou aceitar o risco). A marca d'água num PDF entregue é removível.
-- Rate limit e cache curto na prévia (gerar PDF custa CPU). Log de erro só com `err.name` (a mensagem do pdf-lib pode conter o caractere digitado).
+- Turnstile + rate limit e cache curto na prévia (gerar PDF custa ~3 a 15 ms de CPU). Log de erro só com `err.name` (a mensagem do pdf-lib pode conter o caractere digitado).
 - `Referrer-Policy: no-referrer` se o token for no path.
+- `Content-Disposition` com `meta.id` (ex.: `recibo.pdf`), nunca o nome da pessoa (vale também para a T14).
+- Mudanças futuras na allowlist de texto precisam de teste com `form_data` de pedidos antigos: `generate` revalida, e um pedido pago não pode parar de gerar.
 - Testes: token errado → 404; PDF retornado tem marca d'água.
 **Conceito:** cabeçalhos de cache para conteúdo privado. 🔒
 

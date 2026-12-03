@@ -1,3 +1,4 @@
+import { formatBrl } from '../format/br';
 /**
  * Campos de formulário: cada helper devolve, juntos, os METADADOS (para gerar o
  * formulário) e o SCHEMA Zod (para validar no navegador e no servidor). Como os
@@ -80,8 +81,8 @@ const MSG = {
   cpfOrCnpj: 'CPF ou CNPJ inválido.',
   cep: 'CEP inválido.',
   money: 'Valor inválido.',
-  moneyMin: (min: number) => `O valor mínimo é ${formatCents(min)}.`,
-  moneyMax: (max: number) => `O valor máximo é ${formatCents(max)}.`,
+  moneyMin: (min: number) => `O valor mínimo é ${formatBrl(min)}.`,
+  moneyMax: (max: number) => `O valor máximo é ${formatBrl(max)}.`,
   date: 'Data inválida.',
   dateMin: (min: string) => `A data deve ser a partir de ${formatIsoDateBr(min)}.`,
   dateMax: (max: string) => `A data deve ser até ${formatIsoDateBr(max)}.`,
@@ -99,10 +100,6 @@ function describeChar(char: string): string {
 /** Erro de tipo: "Campo obrigatório." se o valor não veio; senão, a mensagem do campo. */
 function requiredOr(message: string) {
   return { error: (issue: { input?: unknown }) => (issue.input == null ? MSG.required : message) };
-}
-
-function formatCents(cents: number): string {
-  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
 function assertRange(name: string, min: number, max: number) {

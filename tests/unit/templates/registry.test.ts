@@ -113,7 +113,7 @@ describe('createRegistry', () => {
 });
 
 describe('registro da aplicação (src/templates)', () => {
-  it('sobe sem erro (ainda vazio até a T07)', () => {
-    expect(templates.list()).toEqual([]);
+  it('sobe sem erro e lista os documentos registrados', () => {
+    expect(templates.list().map((t) => t.meta.id)).toEqual(['recibo']);
   });
 });

@@ -24,8 +24,10 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] T06. Motor de PDF (03/12/2026). `src/domain/pdf`: `PdfBuilder` (título, subtítulo, parágrafo, campo, assinatura, espaço; A4 com quebra de página preguiçosa, título sem ficar órfão, assinatura nunca partida, rodapé com aviso jurídico e "Página X de Y", marca d'água só na prévia, `MAX_PAGES`, datas do `Clock`) e `wrapText` (busca binária por linha). pdf-lib 1.17.1 com fontes padrão (sem fontkit); allowlist de texto reduzida ao WinAnsi, com teste que varre todos os caracteres aceitos contra as fontes. ESLint contém o pdf-lib em `src/domain/pdf`. CPU medida: recibo ~1 a 3 ms, contrato denso ~9 a 13 ms, primeira execução a frio 60 a 80 ms → provavelmente Workers Paid (ver `architecture.md`). O test-engineer achou 2 bugs (assinatura com nome longo partida entre páginas; laço infinito com largura negativa) e o code-reviewer 1 (última página em branco): corrigidos. Decisão pendente: formato da prévia (antes da T09).
 
+- [x] T07. Template: recibo (03/12/2026). `src/domain/format` (`formatCpf`/`Cnpj`/`CpfOrCnpj`/`Cep`/`Brl`/`DateLong` e `amountInWords`, testado com um parser que lê o extenso de volta em ~7.500 valores); `src/templates/recibo` (schema, meta, render) registrado; `RenderOptions.createdAt`. Preço provisório R$ 9,90. Data sem limite "até hoje" (decisão do Theo). 912 testes. Revisões: aprovadas com ressalvas (crase em "referente a", vírgula sem documento do pagador, um só formatador de reais), corrigidas; notas para a T08/T09 no backlog.
+
 ## Próximo passo
-**T07. Template: recibo** (primeiro documento de ponta a ponta). Ou a **T04** quando a conta Cloudflare existir.
+**T08. API: criar e consultar pedido.** Ou a **T04** quando a conta Cloudflare existir.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.

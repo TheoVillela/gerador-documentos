@@ -4,8 +4,7 @@
  * Versão nova de um documento: mantenha a anterior na lista (pedidos antigos
  * continuam gerando o PDF com a versão que compraram).
  */
+import { recibo } from './recibo';
 import { createRegistry } from './registry';
 
-export const templates = createRegistry([
-  // T07: recibo
-]);
+export const templates = createRegistry([recibo]);

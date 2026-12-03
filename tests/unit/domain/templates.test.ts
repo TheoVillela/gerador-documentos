@@ -31,6 +31,8 @@ const fields = [
 
 type Data = FormData<typeof fields>;
 
+const createdAt = new Date('2026-12-03T12:00:00Z');
+
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // "%PDF"
 
 /** Template fictício com regra entre campos: fim não pode ser antes do início. */
@@ -109,7 +111,7 @@ describe('generate', () => {
     const { template, render } = makeTemplate();
 
     await expect(
-      template.generate({ ...validInput, cpf: '529.982.247-26' }, { watermark: true }),
+      template.generate({ ...validInput, cpf: '529.982.247-26' }, { watermark: true, createdAt }),
     ).rejects.toBeInstanceOf(ZodError);
     expect(render).not.toHaveBeenCalled();
   });
@@ -118,7 +120,7 @@ describe('generate', () => {
     const { template, render } = makeTemplate();
 
     await expect(
-      template.generate({ ...validInput, end: '2025-12-31' }, { watermark: false }),
+      template.generate({ ...validInput, end: '2025-12-31' }, { watermark: false, createdAt }),
     ).rejects.toBeInstanceOf(ZodError);
     expect(render).not.toHaveBeenCalled();
   });
@@ -127,7 +129,7 @@ describe('generate', () => {
     const { template, render } = makeTemplate();
 
     await expect(
-      template.generate({ ...validInput, isAdmin: true }, { watermark: true }),
+      template.generate({ ...validInput, isAdmin: true }, { watermark: true, createdAt }),
     ).rejects.toBeInstanceOf(ZodError);
     expect(render).not.toHaveBeenCalled();
   });
@@ -135,7 +137,7 @@ describe('generate', () => {
   it('com entrada válida chama o render com os dados normalizados', async () => {
     const { template, render } = makeTemplate();
 
-    await template.generate(validInput, { watermark: true });
+    await template.generate(validInput, { watermark: true, createdAt });
 
     expect(render).toHaveBeenCalledOnce();
     expect(render.mock.calls[0][0]).toEqual({
@@ -150,15 +152,15 @@ describe('generate', () => {
   it.each([true, false])('repassa as opções ao render (watermark: %s)', async (watermark) => {
     const { template, render } = makeTemplate();
 
-    await template.generate(validInput, { watermark });
+    await template.generate(validInput, { watermark, createdAt });
 
-    expect(render.mock.calls[0][1]).toEqual({ watermark });
+    expect(render.mock.calls[0][1]).toEqual({ watermark, createdAt });
   });
 
   it('devolve os bytes gerados pelo render', async () => {
     const { template } = makeTemplate();
 
-    const pdf = await template.generate(validInput, { watermark: false });
+    const pdf = await template.generate(validInput, { watermark: false, createdAt });
 
     expect(pdf).toBe(PDF);
   });
@@ -167,7 +169,7 @@ describe('generate', () => {
     const { template } = makeTemplate();
     const input = { ...validInput };
 
-    await template.generate(input, { watermark: true });
+    await template.generate(input, { watermark: true, createdAt });
 
     expect(input).toEqual(validInput);
   });
