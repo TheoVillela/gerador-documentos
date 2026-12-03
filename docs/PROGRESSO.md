@@ -32,8 +32,11 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] #9 (T09). Prévia com trechos bloqueados (03/12/2026), primeira tarefa feita pelo `/fabrica:maestro`. `PdfBuilder.locked` (na prévia o trecho nunca é desenhado; caixa de altura fixa que não revela o tamanho), recibo trava a quitação e a assinatura, caso de uso `getOrderPreview` (versão gravada, `createdAt` do relógio) e `GET /api/orders/current/preview` (Bearer, mesmo 404, `inline`, `no-store`, `nosniff`, sem R2, sem Turnstile). PDF final do recibo v1 idêntico byte a byte (snapshot estrutural + hash). 1137 testes; o test-engineer provou que o trecho bloqueado não está em lugar nenhum do arquivo. Revisões: segurança sem riscos (rate limit da prévia anotado na #18); código aprovado com ressalvas (falha do banco ia para o log de falha de geração, faltava `order_id`), corrigidas.
 
+- [x] #16 (T16). Contrato de aluguel, declaração de residência e prestação de serviços (03/12/2026). Três pastas novas em `src/templates/` + helpers de texto em `src/templates/shared/`, sem tocar no núcleo. Regras entre campos (vencimento por forma de pagamento, valor da caução) via `check` do template, sem `showWhen`. Fiador e testemunhas preenchidos à mão (não coletamos dado de terceiro). Prévia mostra partes e 1ª cláusula; o resto e as assinaturas ficam bloqueados. 1603 testes (720 combinações do aluguel). O test-engineer achou pontuação dupla em `sentence()`; a revisão de código barrou 3 falhas jurídicas (sem vencimento na prestação, caução sem valor, fiador sem identificação) e a de segurança um regex com retrocesso cúbico: corrigidos. Páginas de SEO → #29; "Confira seus dados" → #30; pontos para o advogado na #21.
+- Visual e nome decididos (#10): DocGen, identidade do Figma do Theo. Protótipo das telas no canvas, esperando aprovação. Documento por IA fica para depois do MVP (M6, #24 a #28).
+
 ## Próximo passo
-Decidir a **#10** (visual e nome) para destravar a #11 (front), ou seguir com a **#16** (outros 3 templates), que já está pronta: `/fabrica:maestro`.
+Aprovar o protótipo (#10) para liberar a #11 (telas do recibo). Revisar o texto jurídico do PR da #16.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.

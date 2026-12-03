@@ -1,0 +1,102 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`declaração de residência v1: PDF final congelado (caracterização) > texto, posição e fonte de cada linha da declaração de referência 1`] = `
+[
+  {
+    "lines": [
+      [
+        153.08,
+        568.94,
+        442.2,
+        568.94,
+      ],
+    ],
+    "texts": [
+      [
+        "DECLARAÇÃO DE RESIDÊNCIA",
+        175.78,
+        761.99,
+        "Times-Bold",
+        16,
+      ],
+      [
+        "Eu, Fulano de Tal Exemplo, inscrito(a) no CPF sob o nº 529.982.247-25, declaro, para fins de abertura de",
+        56.7,
+        724.04,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "conta bancária e sob as penas da lei, que resido no endereço Rua das Flores, 123, apto 12, Jardim Exemplo,",
+        56.7,
+        708.09,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "São Paulo/SP, CEP 01310-100.",
+        56.7,
+        692.14,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "Declaro estar ciente de que esta declaração se presume verdadeira (art. 1º da Lei nº 7.115/1983) e de que, se",
+        56.7,
+        670.69,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "for falsa, estarei sujeito(a) às sanções civis, administrativas e criminais previstas na legislação (art. 2º da Lei",
+        56.7,
+        654.74,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "nº 7.115/1983), inclusive ao crime de falsidade ideológica (art. 299 do Código Penal).",
+        56.7,
+        638.79,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "São Paulo, 3 de dezembro de 2026.",
+        56.7,
+        606.34,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "Fulano de Tal Exemplo",
+        246.47,
+        552.99,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "CPF 529.982.247-25",
+        251.65,
+        537.04,
+        "Times-Roman",
+        11,
+      ],
+      [
+        "Modelo de documento. Não substitui orientação jurídica.",
+        56.7,
+        28.35,
+        "Times-Roman",
+        8,
+      ],
+      [
+        "Página 1 de 1",
+        495.37,
+        28.35,
+        "Times-Roman",
+        8,
+      ],
+    ],
+  },
+]
+`;
