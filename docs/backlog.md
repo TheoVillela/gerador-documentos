@@ -75,6 +75,7 @@
 - Tipo `DocumentTemplate` (`meta`, `schema`, `render`) e `src/templates/index.ts` (registro por `id` e `version`).
 - Validadores Zod reutilizáveis em `src/domain/validation/`: CPF, CNPJ (dígito verificador), CEP, valor em centavos, data, texto com tamanho máximo e caracteres permitidos.
 - Metadados do campo para gerar o formulário: rótulo, tipo, máscara, ajuda.
+- (Feito na revisão) `defineTemplate` gera o schema a partir dos campos e expõe só `generate` (valida e depois desenha); CNPJ alfanumérico; texto em allowlist explícita.
 - Testes com CPFs/CNPJs válidos e inválidos (fictícios) e limites de tamanho.
 **Conceito:** *open/closed principle*; validação única cliente/servidor.
 
@@ -84,7 +85,8 @@
 - Fonte com suporte completo a português embutida (com subset, para o PDF ficar leve).
 - Helpers: título, parágrafo com quebra de linha automática, campos rotulados, assinatura, rodapé com aviso jurídico ("modelo de documento, não substitui orientação jurídica").
 - Marca d'água diagonal repetida em todas as páginas da prévia.
-- Texto do usuário tratado como texto puro (sem quebra de layout com textos longos, quebras de linha ou caracteres estranhos).
+- Texto do usuário tratado como texto puro (sem quebra de layout com textos longos, quebras de linha ou caracteres estranhos). Texto só via `page.drawText` do pdf-lib (nunca montar o content stream à mão); palavra longa sem espaço é quebrada no meio.
+- Teste que percorre TODOS os caracteres aceitos por `TEXT_CHARS` (`src/domain/validation/br.ts`) e confirma que a fonte embutida tem o glifo de cada um (validador e fonte não podem divergir).
 - **Medição de CPU** gerando um PDF no Worker local; resultado anotado em `architecture.md` (decide se precisamos do Workers Paid).
 - Testes: o PDF gerado abre, tem N páginas, contém os textos esperados; a prévia tem a marca d'água e o final não.
 **Dependências novas:** `pdf-lib` (gera PDF em JS puro, já aprovado na arquitetura), `@pdf-lib/fontkit` (necessário para embutir fonte TTF com acentos).
@@ -96,6 +98,8 @@
 - `src/templates/recibo/` com `meta.ts` (nome, slug, preço, versão 1), `schema.ts` e `render.ts`.
 - Valor por extenso em reais ("R$ 150,00 (cento e cinquenta reais)") com testes de casos difíceis (centavos, mil, milhão, zero).
 - Teste "snapshot" do texto do recibo gerado com dados fictícios.
+- `formatCpf`/`formatCnpj`/`formatCep` em `br.ts` para o PDF; `cpfOrCnpjField` devolve 11 (CPF) ou 14 (CNPJ) caracteres.
+- Limite relativo de data ("até hoje") via `check` do template, com a data vinda do `Clock` (nunca `Date.now()` escondido no domínio).
 **Conceito:** testes de caracterização (snapshot) com cuidado.
 
 ---
@@ -107,7 +111,8 @@
 **Feito quando:**
 - `POST` valida `template_id` + dados com o schema do template, verifica o Turnstile **no servidor**, cria o pedido `draft` com `template_version` e preço, devolve o token (uma única vez).
 - `GET` devolve só o status e o que a tela precisa (sem dados pessoais desnecessários). Token desconhecido → 404.
-- Limite de tamanho do corpo da requisição; erros em JSON `{ error: '<codigo>' }`.
+- Limite de tamanho do corpo da requisição (ex.: 64 KB); erros em JSON `{ error: '<codigo>' }`.
+- Erro de validação: `{ error: 'invalid_form', fields: [{ path, message }] }` só com campos conhecidos; chave extra devolve só o código (o Zod repete o NOME da chave, que pode trazer dado pessoal). Nunca logar `error.issues` nem os dados.
 - Token mal formado responde o mesmo 404 de token inexistente (`isValidTokenFormat` antes de `hashToken`, que lança).
 - Decidir onde o token trafega: no path ele aparece nos logs de requisição do Workers. Opções: header `Authorization: Bearer` nas chamadas de API ou aceitar o risco e registrar em `architecture.md`.
 - Logger estruturado com tipo de campos permitidos (`order_id`, `status`, `template_id`, `duration_ms`...), para que `formData`/`email` não compilem como campo de log.
@@ -200,6 +205,7 @@
 - Os três templates com schema, render, meta, página de SEO e testes, sem alterar o núcleo (se precisar, é sinal de falha no desenho da T05).
 - Texto de cada modelo baseado em fontes confiáveis e revisado pelo Theo (de preferência também por alguém da área jurídica antes do lançamento).
 - Cada um pode virar um commit/PR separado.
+- Decidir aqui (não antes: YAGNI) se precisamos de campos condicionais (PF/PJ) e de seções no formulário ("Locador", "Locatário", "Imóvel"). Primeiro tentar `cpfOrCnpjField` + rótulo "Nome / Razão social"; se não bastar, acrescentar `showWhen` e `section` aos metadados dos campos (T05).
 **Conceito:** a prova do *open/closed*: documento novo sem mexer no núcleo.
 
 ### T17. LGPD: limpeza automática e páginas legais · M
