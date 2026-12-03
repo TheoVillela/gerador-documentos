@@ -30,8 +30,10 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] Adoção da fábrica (03/12/2026). Processo de desenvolvimento virou o plugin `fabrica` (repositório privado `TheoVillela/fabrica`): maestro + implementer, test-engineer, code-reviewer, security-reviewer. O `CLAUDE.md` segue o contrato da fábrica (o específico dos antigos `.claude/agents/` foi para as seções Fluxos críticos, Segurança e Checklist de revisão). Backlog virou as issues #8 a #21, com labels `estado:*` e milestones. Formato da prévia decidido: PDF com texto cortado (detalhes na #9).
 
+- [x] #9 (T09). Prévia com trechos bloqueados (03/12/2026), primeira tarefa feita pelo `/fabrica:maestro`. `PdfBuilder.locked` (na prévia o trecho nunca é desenhado; caixa de altura fixa que não revela o tamanho), recibo trava a quitação e a assinatura, caso de uso `getOrderPreview` (versão gravada, `createdAt` do relógio) e `GET /api/orders/current/preview` (Bearer, mesmo 404, `inline`, `no-store`, `nosniff`, sem R2, sem Turnstile). PDF final do recibo v1 idêntico byte a byte (snapshot estrutural + hash). 1137 testes; o test-engineer provou que o trecho bloqueado não está em lugar nenhum do arquivo. Revisões: segurança sem riscos (rate limit da prévia anotado na #18); código aprovado com ressalvas (falha do banco ia para o log de falha de geração, faltava `order_id`), corrigidas.
+
 ## Próximo passo
-**#9 (T09). Prévia com trechos bloqueados**, depois do merge do PR #7: `/fabrica:maestro #9`. Daqui em diante, a fila é `gh issue list --label estado:pronta`.
+Decidir a **#10** (visual e nome) para destravar a #11 (front), ou seguir com a **#16** (outros 3 templates), que já está pronta: `/fabrica:maestro`.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.

@@ -1,12 +1,26 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import { ZodError } from 'zod';
-import { PdfBuilder, WATERMARK_TEXT } from '../../../src/domain/pdf';
+import {
+  LEGAL_NOTICE,
+  LOCKED_TEXT,
+  MAX_PAGES,
+  PREVIEW_FOOTER,
+  PdfBuilder,
+  WATERMARK_TEXT,
+} from '../../../src/domain/pdf';
 import { templates } from '../../../src/templates';
 import { recibo } from '../../../src/templates/recibo';
 import { reciboParagraphs, type ReciboData } from '../../../src/templates/recibo/render';
 import { PAYMENT_METHODS } from '../../../src/templates/recibo/schema';
-import { bodyTexts, readPdf, type PageContent } from '../domain/pdf/helpers/pdf-reader';
+import {
+  bodyTexts,
+  encodingsOf,
+  everythingInPdf,
+  readPdf,
+  type PageContent,
+} from '../helpers/pdf-reader';
 
 /*
  * Dados fictícios: nomes e endereço inventados; CPFs e CNPJs com dígito
@@ -311,14 +325,14 @@ describe('recibo: texto (caracterização)', () => {
 
 describe('recibo: PDF', () => {
   it('gera um PDF válido de uma página', async () => {
-    const bytes = await recibo.generate(validInput(), { watermark: false, createdAt: CREATED_AT });
+    const bytes = await recibo.generate(validInput(), { preview: false, createdAt: CREATED_AT });
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(1);
   });
 
   it('título dos metadados é o nome do documento, nunca o nome da pessoa', async () => {
-    const bytes = await recibo.generate(validInput(), { watermark: false, createdAt: CREATED_AT });
+    const bytes = await recibo.generate(validInput(), { preview: false, createdAt: CREATED_AT });
     const { doc } = await readPdf(bytes);
     expect(doc.getTitle()).toBe('Recibo de pagamento');
     const metadata = [doc.getTitle(), doc.getAuthor(), doc.getSubject(), doc.getKeywords()].join(
@@ -329,13 +343,13 @@ describe('recibo: PDF', () => {
   });
 
   it('grava a data de criação vinda de quem chama (createdAt)', async () => {
-    const bytes = await recibo.generate(validInput(), { watermark: false, createdAt: CREATED_AT });
+    const bytes = await recibo.generate(validInput(), { preview: false, createdAt: CREATED_AT });
     const { doc } = await readPdf(bytes);
     expect(doc.getCreationDate()?.toISOString()).toBe(CREATED_AT.toISOString());
   });
 
   it('o texto desenhado contém o título, o valor, todos os parágrafos e a assinatura', async () => {
-    const bytes = await recibo.generate(validInput(), { watermark: false, createdAt: CREATED_AT });
+    const bytes = await recibo.generate(validInput(), { preview: false, createdAt: CREATED_AT });
     const text = allText((await readPdf(bytes)).pages);
     expect(text).toContain('RECIBO');
     expect(text).toContain('R$ 1.500,00');
@@ -349,7 +363,7 @@ describe('recibo: PDF', () => {
     const bytes = await recibo.generate(
       validInput({ payerName: 'Zé da Conceição', description: special }),
       {
-        watermark: false,
+        preview: false,
         createdAt: CREATED_AT,
       },
     );
@@ -361,7 +375,7 @@ describe('recibo: PDF', () => {
   it('texto que parece comando de PDF não quebra o layout (sai literal, 1 página)', async () => {
     const description = ') Tj ET BT /F1 99 Tf (x) Tj \\( endstream %%EOF';
     const bytes = await recibo.generate(validInput({ description }), {
-      watermark: false,
+      preview: false,
       createdAt: CREATED_AT,
     });
     const { pages } = await readPdf(bytes);
@@ -370,19 +384,30 @@ describe('recibo: PDF', () => {
   });
 
   it("prévia tem marca d'água", async () => {
-    const bytes = await recibo.generate(validInput(), { watermark: true, createdAt: CREATED_AT });
+    const bytes = await recibo.generate(validInput(), { preview: true, createdAt: CREATED_AT });
     const { pages } = await readPdf(bytes);
     expect(watermarks(pages[0]!).length).toBeGreaterThan(0);
   });
 
+  it('prévia não contém a quitação nem a assinatura (nome e documento de quem recebe)', async () => {
+    const bytes = await recibo.generate(validInput(), { preview: true, createdAt: CREATED_AT });
+    const text = allText((await readPdf(bytes)).pages);
+    expect(text).not.toContain('quitação');
+    expect(text).not.toContain('Beltrana Exemplo da Silva');
+    expect(text).not.toContain('111.444.777-35');
+    expect(text).toContain(LOCKED_TEXT);
+    // O resto do texto continua visível na prévia.
+    expect(text).toContain(reciboParagraphs(parsed())[0]);
+  });
+
   it("PDF final não tem marca d'água", async () => {
-    const bytes = await recibo.generate(validInput(), { watermark: false, createdAt: CREATED_AT });
+    const bytes = await recibo.generate(validInput(), { preview: false, createdAt: CREATED_AT });
     const { pages } = await readPdf(bytes);
     expect(watermarks(pages[0]!)).toEqual([]);
   });
 
   it('a mesma entrada com o mesmo createdAt gera bytes idênticos', async () => {
-    const options = { watermark: false, createdAt: CREATED_AT };
+    const options = { preview: false, createdAt: CREATED_AT };
     const first = await recibo.generate(validInput(), options);
     const second = await recibo.generate(validInput(), options);
     expect(Buffer.from(first).equals(Buffer.from(second))).toBe(true);
@@ -392,7 +417,7 @@ describe('recibo: PDF', () => {
     const create = vi.spyOn(PdfBuilder, 'create');
     await expect(
       recibo.generate(validInput({ receiverDocument: '529.982.247-24' }), {
-        watermark: false,
+        preview: false,
         createdAt: CREATED_AT,
       }),
     ).rejects.toBeInstanceOf(ZodError);
@@ -441,7 +466,7 @@ describe('recibo: pior entrada', () => {
       date: '2026-09-28',
     });
 
-    const bytes = await recibo.generate(input, { watermark: true, createdAt: CREATED_AT });
+    const bytes = await recibo.generate(input, { preview: true, createdAt: CREATED_AT });
     const { pages } = await readPdf(bytes);
 
     expect(pages.length).toBe(1);
@@ -460,5 +485,252 @@ describe('recibo: registro', () => {
 
   it('o recibo aparece na lista de documentos', () => {
     expect(templates.list()).toContain(recibo);
+  });
+});
+
+describe('recibo: prévia esconde o que dá valor ao recibo', () => {
+  /*
+   * Marcadores ASCII de uma palavra (a quebra de linha não os parte). CPF fictício
+   * com dígito válido, diferente do de quem paga (que aparece na prévia de propósito).
+   */
+  const RECEIVER_NAME = 'Zzqrecebedor Marcador Inventado';
+  const RECEIVER_CPF_MASK = '390.533.447-05';
+  const HIDDEN = ['Zzqrecebedor', RECEIVER_CPF_MASK, '39053344705', 'clareza', 'firmo'];
+  const input = (overrides: Record<string, unknown> = {}) =>
+    validInput({
+      receiverName: RECEIVER_NAME,
+      receiverDocument: RECEIVER_CPF_MASK,
+      ...overrides,
+    });
+
+  async function hiddenFoundIn(bytes: Uint8Array, markers: string[]): Promise<string[]> {
+    const dump = await everythingInPdf(bytes);
+    return markers.filter((m) => encodingsOf(m).some((e) => dump.includes(e)));
+  }
+
+  it('o nome, o CPF de quem recebe e a quitação não estão em nenhum lugar do arquivo da prévia', async () => {
+    const bytes = await recibo.generate(input(), { preview: true, createdAt: CREATED_AT });
+
+    expect(await hiddenFoundIn(bytes, HIDDEN)).toEqual([]);
+  });
+
+  it('controle da busca: no PDF final, os mesmos marcadores são encontrados', async () => {
+    const bytes = await recibo.generate(input(), { preview: false, createdAt: CREATED_AT });
+
+    // O CPF sai formatado no final; a forma só com dígitos nunca é desenhada.
+    expect(await hiddenFoundIn(bytes, HIDDEN)).toEqual(HIDDEN.filter((m) => m !== '39053344705'));
+  });
+
+  it('com CNPJ de quem recebe, o CNPJ e o "firmamos" também não estão na prévia', async () => {
+    const markers = ['Zzqrecebedor', '12.ABC.345/01DE-35', '12ABC34501DE35', 'firmamos'];
+    const data = input({ receiverDocument: CNPJ_ALPHANUMERIC });
+
+    const preview = await recibo.generate(data, { preview: true, createdAt: CREATED_AT });
+    const final = await recibo.generate(data, { preview: false, createdAt: CREATED_AT });
+
+    expect(await hiddenFoundIn(preview, markers)).toEqual([]);
+    // CNPJ sai formatado no final; a forma só com dígitos não é desenhada.
+    expect(await hiddenFoundIn(final, markers)).toEqual([
+      'Zzqrecebedor',
+      '12.ABC.345/01DE-35',
+      'firmamos',
+    ]);
+  });
+
+  it('a prévia é idêntica byte a byte para qualquer nome e CPF de quem recebe (não revela nem o tamanho)', async () => {
+    const receivers = [
+      { receiverName: 'A', receiverDocument: CPF_RECEIVER },
+      { receiverName: 'W'.repeat(120), receiverDocument: '390.533.447-05' },
+      { receiverName: 'Zé da Conceição Ñandú', receiverDocument: '529.982.247-25' },
+      { receiverName: `${'Wide '.repeat(23)}W`, receiverDocument: '111.444.777-35' },
+    ];
+    const hashes = new Set<string>();
+    for (const receiver of receivers) {
+      const bytes = await recibo.generate(validInput(receiver), {
+        preview: true,
+        createdAt: CREATED_AT,
+      });
+      hashes.add(createHash('sha256').update(bytes).digest('hex'));
+    }
+
+    expect(hashes.size).toBe(1);
+  });
+
+  it('a prévia tem duas caixas de trecho bloqueado (quitação e assinatura), sem linha de assinatura', async () => {
+    const { pages } = await readPdf(
+      await recibo.generate(input(), { preview: true, createdAt: CREATED_AT }),
+    );
+
+    expect(pages.flatMap((p) => p.rects)).toHaveLength(2);
+    expect(allText(pages).split(LOCKED_TEXT)).toHaveLength(3);
+    // Os segmentos que sobram são as bordas das caixas (largura total), nunca a linha de 60%.
+    const signatureLines = pages.flatMap((p) => p.lines).filter((l) => l.y1 === l.y2 && l.x1 > 100);
+    expect(signatureLines).toEqual([]);
+  });
+
+  it('a prévia mostra o resto do texto: valor, primeiro parágrafo, forma de pagamento e cidade/data', async () => {
+    const text = allText(
+      (await readPdf(await recibo.generate(input(), { preview: true, createdAt: CREATED_AT })))
+        .pages,
+    );
+    const [first, payment, , cityDate] = reciboParagraphs(parsed());
+
+    expect(text).toContain('RECIBO');
+    expect(text).toContain('R$ 1.500,00');
+    expect(text).toContain(first);
+    expect(text).toContain(payment);
+    expect(text).toContain(cityDate);
+  });
+
+  it("a prévia tem marca d'água e rodapé de prévia em todas as páginas", async () => {
+    const { pages } = await readPdf(
+      await recibo.generate(input(), { preview: true, createdAt: CREATED_AT }),
+    );
+
+    for (const page of pages) {
+      expect(watermarks(page).length).toBeGreaterThan(0);
+      expect(bodyTexts(page).map((t) => t.text)).toContain(`${PREVIEW_FOOTER} ${LEGAL_NOTICE}`);
+    }
+  });
+
+  it("o PDF final não tem marca d'água, rodapé de prévia, caixa nem o texto da caixa", async () => {
+    const bytes = await recibo.generate(input(), { preview: false, createdAt: CREATED_AT });
+    const { pages } = await readPdf(bytes);
+
+    for (const page of pages) {
+      expect(page.texts.filter((t) => t.rotated)).toEqual([]);
+      expect(page.rects).toEqual([]);
+      for (const t of bodyTexts(page)) {
+        expect(t.text).not.toContain('PRÉVIA');
+        expect(t.text).not.toContain(LOCKED_TEXT);
+      }
+    }
+    const lockedHex = Buffer.from(LOCKED_TEXT, 'latin1').toString('hex');
+    expect(await everythingInPdf(bytes)).not.toContain(lockedHex);
+  });
+});
+
+describe('recibo: pior entrada, prévia e final', () => {
+  const longWords = (n: number) =>
+    'WÇÃÉMWÇÃÉM '
+      .repeat(Math.ceil(n / 11))
+      .slice(0, n)
+      .trim();
+
+  it.each([
+    ['prévia', true],
+    ['final', false],
+  ])(
+    '%s com nome de quem recebe no limite e descrição longa cabe no teto de páginas',
+    async (_, preview) => {
+      const data = validInput({
+        payerName: 'W'.repeat(120),
+        receiverName: longWords(120),
+        receiverDocument: CNPJ_ALPHANUMERIC,
+        amount: 9_477_477_77,
+        description: longWords(300),
+        city: 'W'.repeat(60),
+      });
+
+      const { pages } = await readPdf(
+        await recibo.generate(data, { preview, createdAt: CREATED_AT }),
+      );
+
+      expect(pages.length).toBeLessThanOrEqual(MAX_PAGES);
+      expect(pages.length).toBe(1);
+    },
+  );
+});
+
+describe('recibo v1: PDF final congelado (caracterização)', () => {
+  /*
+   * O pedido guarda `template_version`: quem comprou a v1 recebe sempre o mesmo
+   * documento. O `template_version` versiona texto e layout, não a serialização:
+   * - Se só o hash quebrar e o snapshot estrutural ao lado continuar verde (ex.:
+   *   atualização do pdf-lib), confira o PDF visualmente e atualize o hash.
+   * - Se o snapshot estrutural quebrar, o texto ou o layout da v1 mudou: suba
+   *   `meta.version` em vez de atualizar o esperado.
+   * Os valores foram conferidos contra a `main` antes da #9 (mesmos bytes do PDF de
+   * antes da prévia bloqueada).
+   */
+  const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+
+  it('texto, posição e fonte de cada linha do recibo de referência', async () => {
+    const bytes = await recibo.generate(validInput(), { preview: false, createdAt: CREATED_AT });
+    const { pages } = await readPdf(bytes);
+
+    const snapshot = pages.map((p) => ({
+      texts: bodyTexts(p).map((t) => [t.text, +t.x.toFixed(2), +t.y.toFixed(2), t.font, t.size]),
+      lines: p.lines.map((l) => [l.x1, l.y1, l.x2, l.y2].map((n) => +n.toFixed(2))),
+    }));
+    expect(snapshot).toEqual([
+      {
+        texts: [
+          ['RECIBO', 266.08, 761.99, 'Times-Bold', 16],
+          ['Valor: ', 56.7, 735.04, 'Times-Bold', 11],
+          ['R$ 1.500,00', 88.98, 735.04, 'Times-Roman', 11],
+          [
+            'Recebi de Fulano de Tal Exemplo, CPF 529.982.247-25, a importância de R$ 1.500,00 (mil e quinhentos',
+            56.7,
+            704.42,
+            'Times-Roman',
+            11,
+          ],
+          [
+            'reais), referente ao pagamento de aluguel de dezembro de 2026 do imóvel da Rua das Flores, 123.',
+            56.7,
+            688.47,
+            'Times-Roman',
+            11,
+          ],
+          ['Forma de pagamento: Pix.', 56.7, 667.02, 'Times-Roman', 11],
+          [
+            'Para maior clareza, firmo o presente recibo, dando plena quitação do valor acima.',
+            56.7,
+            645.57,
+            'Times-Roman',
+            11,
+          ],
+          ['São Paulo, 3 de dezembro de 2026.', 56.7, 624.12, 'Times-Roman', 11],
+          ['Beltrana Exemplo da Silva', 238.74, 570.77, 'Times-Roman', 11],
+          ['CPF 111.444.777-35', 251.65, 554.82, 'Times-Roman', 11],
+          [
+            'Modelo de documento. Não substitui orientação jurídica.',
+            56.7,
+            28.35,
+            'Times-Roman',
+            8,
+          ],
+          ['Página 1 de 1', 495.37, 28.35, 'Times-Roman', 8],
+        ],
+        lines: [[153.08, 586.72, 442.2, 586.72]],
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      'recibo de referência',
+      () => validInput(),
+      'df6d9c60eb97830f90b40690f47ee540437d736b8c23c58c1655b59c4a544dc6',
+    ],
+    [
+      'pior entrada (campos no limite, CNPJ alfanumérico)',
+      () =>
+        validInput({
+          payerName: 'W'.repeat(120),
+          payerDocument: '',
+          receiverName: 'WÇÃÉMWÇÃÉM '.repeat(11).slice(0, 120).trim(),
+          receiverDocument: CNPJ_ALPHANUMERIC,
+          amount: 947_747_777,
+          description: 'W'.repeat(300),
+          city: 'X'.repeat(60),
+        }),
+      '0ab7d7cc0e36843cf6ae2b17f7e08fe053a11221836fd13e6823ddc1f87ebe3a',
+    ],
+  ])('bytes idênticos aos da v1 congelada: %s', async (_, data, expected) => {
+    const bytes = await recibo.generate(data(), { preview: false, createdAt: CREATED_AT });
+
+    expect(sha256(bytes)).toBe(expected);
   });
 });

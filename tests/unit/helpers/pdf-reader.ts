@@ -36,9 +36,18 @@ export interface LineItem {
   y2: number;
 }
 
+/** Retângulo do `page.drawRectangle` (posição já transladada para a página). */
+export interface RectItem {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface PageContent {
   texts: TextItem[];
   lines: LineItem[];
+  rects: RectItem[];
   /** Content stream descomprimido, cru (para buscas por bytes). */
   raw: string;
 }
@@ -147,7 +156,28 @@ function parsePage(raw: string, decode: Map<number, string>): PageContent {
       lines.push({ x1: lastMove[0], y1: lastMove[1], x2: Number(l[1]), y2: Number(l[2]) });
     }
   }
-  return { texts, lines, raw };
+  return { texts, lines, rects: parseRects(raw), raw };
+}
+
+/**
+ * O `drawRectangle` da pdf-lib translada a origem (`1 0 0 1 x y cm`) e desenha o
+ * contorno a partir de (0, 0): `0 0 m`, `0 h l`, `w h l`, `w 0 l`, `h`.
+ *
+ * A regex casa exatamente a sequência de operadores do `drawRectangle` da pdf-lib
+ * 1.17.1 (versão fixada no package.json). Se outra versão mudar essa sequência, a
+ * regex deixa de achar retângulos sem dar erro: as asserções negativas ("não há
+ * caixa") passariam à toa. Elas só valem porque as positivas ("há a caixa da
+ * prévia") quebram primeiro; ao atualizar a pdf-lib, confira essas antes.
+ */
+function parseRects(raw: string): RectItem[] {
+  const re =
+    /1 0 0 1 (\S+) (\S+) cm\n(?:1 0 0 1 0 0 cm\n)*0 0 m\n0 (\S+) l\n(\S+) \S+ l\n\S+ 0 l\nh\n/g;
+  return [...raw.matchAll(re)].map((m) => ({
+    x: Number(m[1]),
+    y: Number(m[2]),
+    height: Number(m[3]),
+    width: Number(m[4]),
+  }));
 }
 
 export async function readPdf(bytes: Uint8Array): Promise<ReadPdf> {
@@ -161,4 +191,34 @@ export async function readPdf(bytes: Uint8Array): Promise<ReadPdf> {
 /** Texto desenhado na página que não é marca d'água, em ordem. */
 export function bodyTexts(page: PageContent): TextItem[] {
   return page.texts.filter((t) => !t.rotated);
+}
+
+/**
+ * Tudo o que o arquivo guarda, em texto, para procurar um dado em QUALQUER lugar:
+ * cada objeto indireto (dicionários, metadados do Info, strings), com os streams
+ * descomprimidos (content streams das páginas, object streams), mais os bytes crus
+ * do arquivo. Sai em minúsculas, para a busca não depender de maiúsculas no hexadecimal.
+ */
+export async function everythingInPdf(bytes: Uint8Array): Promise<string> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const parts = [new TextDecoder('latin1').decode(bytes)];
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    parts.push(object.toString());
+    if (object instanceof PDFRawStream) {
+      parts.push(new TextDecoder('latin1').decode(decodePDFRawStream(object).decode()));
+    }
+  }
+  return parts.join('\n').toLowerCase();
+}
+
+/**
+ * As formas como `text` pode estar gravado num PDF da pdf-lib: literal, hexadecimal
+ * WinAnsi (o `drawText`) e hexadecimal UTF-16BE (metadados como o título). Em minúsculas.
+ * Só para texto ASCII (os marcadores dos testes), onde WinAnsi = latin1.
+ */
+export function encodingsOf(text: string): string[] {
+  if (!/^[\x20-\x7e]*$/.test(text)) throw new Error(`marcador não ASCII no teste: ${text}`);
+  const hex = (buf: Buffer) => buf.toString('hex');
+  const utf16be = Buffer.from(text, 'utf16le').swap16();
+  return [text, hex(Buffer.from(text, 'latin1')), hex(utf16be)].map((s) => s.toLowerCase());
 }

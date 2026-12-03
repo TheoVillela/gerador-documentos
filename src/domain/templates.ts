@@ -19,7 +19,7 @@ export interface TemplateMeta {
 
 export interface RenderOptions {
   /** `true` na prévia; `false` no PDF final, depois do pagamento. */
-  watermark: boolean;
+  preview: boolean;
   /**
    * Data de criação gravada no PDF. Vem do `Clock` de quem chama (prévia: agora;
    * PDF final: o momento da entrega), nunca de `new Date()` dentro do template.

@@ -5,14 +5,18 @@
  * (`/pedido#<token>`, que o navegador não envia ao servidor nem no Referer) e a
  * API recebe no cabeçalho `Authorization: Bearer <token>` (que não entra nos logs
  * de requisição do Workers).
+ *
+ * Tudo que sai daqui é ligado a um pedido, inclusive o PDF da prévia: `no-store` em
+ * todas as respostas, para nenhum navegador ou proxy guardar uma cópia.
  */
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { createOrder } from '../domain/use-cases/create-order';
 import { getOrderSummary } from '../domain/use-cases/get-order';
+import { getOrderPreview } from '../domain/use-cases/get-order-preview';
 import type { AppEnv } from './app-env';
-import { log } from '../infra/log';
+import { errorName, log } from '../infra/log';
 
 /** Bem acima do maior formulário válido; o corpo é cortado ANTES de interpretar o JSON. */
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -115,4 +119,29 @@ ordersRoutes.get('/current', async (c) => {
   // Sem token, token mal formado ou inexistente: a mesma resposta (não revela se existe).
   if (!summary) return c.json({ error: 'not_found' }, 404);
   return c.json({ ...summary, expiresAt: summary.expiresAt.toISOString() });
+});
+
+ordersRoutes.get('/current/preview', async (c) => {
+  // Falha do banco não é capturada aqui: vai para o onError global, como em `/current`.
+  const result = await getOrderPreview(bearerToken(c), c.var.deps);
+  if (!result.ok) {
+    if (result.error === 'preview_failed') {
+      // Só o nome: a mensagem do Zod ou do pdf-lib pode citar o texto digitado.
+      log.error({
+        event: 'order.preview_failed',
+        order_id: result.orderId,
+        error: errorName(result.cause),
+      });
+      return c.json({ error: 'preview_failed' }, 500);
+    }
+    // Mesmo 404 da consulta: sem token, mal formado, inexistente, expirado ou já apagado.
+    return c.json({ error: 'not_found' }, 404);
+  }
+  // Cópia para um Uint8Array<ArrayBuffer> (o que o Hono aceita) sem `as`; o PDF tem poucos KB.
+  return c.body(new Uint8Array(result.pdf), 200, {
+    'Content-Type': 'application/pdf',
+    // `inline`: abre no visualizador do navegador. Nome fixo, nunca dado da pessoa.
+    'Content-Disposition': `inline; filename="${result.filename}"`,
+    'X-Content-Type-Options': 'nosniff',
+  });
 });
