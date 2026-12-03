@@ -1,0 +1,6 @@
+{
+  "extraKnownMarketplaces": {
+    "fabrica": { "source": { "source": "github", "repo": "TheoVillela/fabrica" } }
+  },
+  "enabledPlugins": { "fabrica@fabrica": true }
+}
