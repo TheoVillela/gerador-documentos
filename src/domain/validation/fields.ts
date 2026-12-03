@@ -321,3 +321,22 @@ export function schemaFromFields<const F extends readonly Field[]>(fields: F) {
 
 /** Dados de um formulário já validados e normalizados. */
 export type FormData<F extends readonly Field[]> = z.output<ReturnType<typeof schemaFromFields<F>>>;
+
+/** Regras entre campos de um documento (ver `TemplateDefinition.check`). */
+export type FormCheck<F extends readonly Field[]> = (
+  data: FormData<F>,
+  ctx: z.RefinementCtx,
+) => void;
+
+/**
+ * Schema completo de um documento: campos + regras entre campos. Fonte ÚNICA usada
+ * pelo servidor (`defineTemplate`) e pelo navegador (formulário), para as duas
+ * validações nunca divergirem. Não importa nada de PDF: pode ir para o navegador.
+ */
+export function buildTemplateSchema<const F extends readonly Field[]>(
+  fields: F,
+  check?: FormCheck<F>,
+): z.ZodType<FormData<F>> {
+  const base = schemaFromFields(fields);
+  return check ? base.superRefine(check) : base;
+}

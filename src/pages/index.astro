@@ -1,16 +1,182 @@
 ---
-// Página inicial provisória. O visual vem depois do protótipo das telas.
+/** Home: o que o site faz e a lista de documentos (vinda do registro). */
+import { documentPageProps } from '../components/document-pages';
+import Base from '../layouts/Base.astro';
+import { templates } from '../templates';
+
 export const prerender = true;
+
+const documents = templates.list().map(documentPageProps);
 ---
 
-<html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Gerador de documentos</title>
-  </head>
-  <body>
-    <h1>Gerador de documentos</h1>
-    <p>Em construção.</p>
-  </body>
-</html>
+<Base
+  title="DocGen: recibo, contrato de aluguel e declaração de residência em PDF"
+  description="Preencha online, veja a prévia grátis, pague com Pix e baixe o PDF. Recibo, contrato de aluguel, declaração de residência e prestação de serviços, sem cadastro."
+>
+  <section class="container hero">
+    <div class="hero__text">
+      <p class="hero__badge">Sem cadastro. Você só paga o que baixar.</p>
+      <h1>
+        Documentos prontos, <span class="accent">sem complicação.</span>
+      </h1>
+      <p class="muted hero__lead">
+        Preencha, veja a prévia, pague com Pix e baixe o PDF. Seus dados são apagados em 30 dias.
+      </p>
+    </div>
+
+    <div class="card documents" id="documentos">
+      <h2 class="documents__title">Escolha o documento</h2>
+      <ul>
+        {documents.map((doc) => (
+          <li>
+            <a href={`/${doc.id}`}>
+              <span class="documents__name">
+                <strong>{doc.name}</strong>
+                <span>{doc.description}</span>
+              </span>
+              <span class="documents__price">{doc.priceLabel}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="container how" aria-labelledby="como-funciona">
+    <p class="eyebrow">Como funciona</p>
+    <h2 id="como-funciona">Do formulário ao PDF em poucos minutos.</h2>
+    <ol class="how__steps">
+      <li class="card">
+        <h3>Preencha</h3>
+        <p class="muted">Perguntas simples, com as mesmas regras que o documento exige.</p>
+      </li>
+      <li class="card">
+        <h3>Veja a prévia</h3>
+        <p class="muted">Confira o documento antes de pagar. Errou algo? Volte e corrija.</p>
+      </li>
+      <li class="card">
+        <h3>Pague com Pix e baixe</h3>
+        <p class="muted">O PDF é liberado assim que o pagamento é confirmado.</p>
+      </li>
+    </ol>
+  </section>
+</Base>
+
+<style>
+  .hero {
+    display: grid;
+    gap: 28px;
+    padding-top: 32px;
+  }
+
+  .hero__badge {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--mint);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+
+  .hero h1 {
+    margin: 0 0 14px;
+    font-size: 36px;
+    font-weight: 700;
+  }
+
+  .hero__lead {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  .documents__title {
+    margin: 4px 0 10px;
+    font-size: 18px;
+  }
+
+  .documents ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .documents a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 64px;
+    padding: 12px 10px;
+    border-radius: var(--radius);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .documents a:hover {
+    background: var(--mint-2);
+  }
+
+  .documents li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .documents__name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .documents__name span {
+    font-size: 13px;
+    color: var(--text-3);
+  }
+
+  .documents__price {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .how {
+    padding-top: 48px;
+  }
+
+  .how h2 {
+    margin: 0 0 20px;
+    font-size: 26px;
+  }
+
+  .how__steps {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .how__steps h3 {
+    margin: 0 0 6px;
+    font-size: 19px;
+  }
+
+  .how__steps p {
+    margin: 0;
+  }
+
+  @media (min-width: 900px) {
+    .hero {
+      grid-template-columns: 1.1fr 1fr;
+      align-items: center;
+      padding-top: 64px;
+    }
+
+    .hero h1 {
+      font-size: 56px;
+    }
+
+    .how__steps {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+</style>

@@ -16,7 +16,7 @@ import { D1OrderRepository } from '../infra/d1/order-repository';
 import { D1PaymentRepository } from '../infra/d1/payment-repository';
 import { R2FileStorage } from '../infra/r2-file-storage';
 import { systemClock } from '../infra/system-clock';
-import { TurnstileVerifier } from '../infra/turnstile';
+import { parseAllowedHostnames, TurnstileVerifier } from '../infra/turnstile';
 import { templates } from '../templates';
 
 /** Uma checagem de saúde: resolve se o componente responde, rejeita se não. */
@@ -41,7 +41,10 @@ export const buildDeps: BuildDeps = (env) => {
     payments: new D1PaymentRepository(db),
     files: new R2FileStorage(env.FILES),
     clock: systemClock,
-    captcha: new TurnstileVerifier({ secretKey: env.TURNSTILE_SECRET_KEY }),
+    captcha: new TurnstileVerifier({
+      secretKey: env.TURNSTILE_SECRET_KEY,
+      allowedHostnames: parseAllowedHostnames(env.TURNSTILE_ALLOWED_HOSTNAMES),
+    }),
     templates,
     // Só operações constantes e sem dados de usuário: a mensagem de erro não pode
     // carregar nada pessoal. `head` é operação classe B do R2 (barata) e não lista chaves.

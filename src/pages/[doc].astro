@@ -1,0 +1,72 @@
+---
+/**
+ * Página de cada documento (ex.: /recibo): texto de SEO + formulário.
+ * Estática: gerada no build a partir do registro de templates.
+ */
+import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
+import DocumentForm from '../components/DocumentForm';
+import { documentPaths, type DocumentPageProps } from '../components/document-pages';
+import Base from '../layouts/Base.astro';
+import { templates } from '../templates';
+
+export const prerender = true;
+
+export function getStaticPaths() {
+  return documentPaths(templates.list());
+}
+
+type Props = DocumentPageProps;
+const { id, name, description, priceLabel, fields, seoTitle, seoDescription } = Astro.props;
+---
+
+<Base title={seoTitle} description={seoDescription} csp="turnstile">
+  <div class="container container--narrow doc-page">
+    <header class="doc-page__intro">
+      <p class="eyebrow">{name}</p>
+      <h1>
+        Modelo de <span class="accent">{name.toLocaleLowerCase('pt-BR')}</span>
+      </h1>
+      <p class="muted">{description}</p>
+      <p class="muted small">
+        Preencha, veja a prévia grátis, pague {priceLabel} com Pix e baixe o PDF. Sem cadastro.
+      </p>
+    </header>
+    <DocumentForm
+      client:load
+      templateId={id}
+      priceLabel={priceLabel}
+      fields={fields}
+      turnstileSiteKey={PUBLIC_TURNSTILE_SITE_KEY}
+    />
+  </div>
+</Base>
+
+<style>
+  .doc-page {
+    padding-top: 24px;
+  }
+
+  .doc-page__intro {
+    margin-bottom: 20px;
+  }
+
+  .doc-page__intro h1 {
+    margin: 0 0 10px;
+    font-size: 30px;
+    font-weight: 700;
+  }
+
+  .doc-page__intro p {
+    margin: 0 0 8px;
+  }
+
+  @media (min-width: 768px) {
+    .doc-page {
+      padding-top: 40px;
+    }
+
+    .doc-page__intro h1 {
+      font-size: 40px;
+    }
+  }
+</style>

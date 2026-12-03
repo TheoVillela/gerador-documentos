@@ -28,13 +28,7 @@ export const PAYMENT_METHOD_LABELS = Object.fromEntries(
  */
 export const fields = [
   textField({ name: 'payerName', label: 'Nome de quem pagou', maxLength: 120 }),
-  optional(
-    cpfOrCnpjField({
-      name: 'payerDocument',
-      label: 'CPF ou CNPJ de quem pagou',
-      help: 'Opcional.',
-    }),
-  ),
+  optional(cpfOrCnpjField({ name: 'payerDocument', label: 'CPF ou CNPJ de quem pagou' })),
   textField({ name: 'receiverName', label: 'Nome de quem recebeu', maxLength: 120 }),
   cpfOrCnpjField({
     name: 'receiverDocument',

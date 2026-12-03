@@ -33,16 +33,16 @@ Atualize este arquivo no fim de cada sessão.
 - [x] #9 (T09). Prévia com trechos bloqueados (03/12/2026), primeira tarefa feita pelo `/fabrica:maestro`. `PdfBuilder.locked` (na prévia o trecho nunca é desenhado; caixa de altura fixa que não revela o tamanho), recibo trava a quitação e a assinatura, caso de uso `getOrderPreview` (versão gravada, `createdAt` do relógio) e `GET /api/orders/current/preview` (Bearer, mesmo 404, `inline`, `no-store`, `nosniff`, sem R2, sem Turnstile). PDF final do recibo v1 idêntico byte a byte (snapshot estrutural + hash). 1137 testes; o test-engineer provou que o trecho bloqueado não está em lugar nenhum do arquivo. Revisões: segurança sem riscos (rate limit da prévia anotado na #18); código aprovado com ressalvas (falha do banco ia para o log de falha de geração, faltava `order_id`), corrigidas.
 
 - [x] #16 (T16). Contrato de aluguel, declaração de residência e prestação de serviços (03/12/2026). Três pastas novas em `src/templates/` + helpers de texto em `src/templates/shared/`, sem tocar no núcleo. Regras entre campos (vencimento por forma de pagamento, valor da caução) via `check` do template, sem `showWhen`. Fiador e testemunhas preenchidos à mão (não coletamos dado de terceiro). Prévia mostra partes e 1ª cláusula; o resto e as assinaturas ficam bloqueados. 1603 testes (720 combinações do aluguel). O test-engineer achou pontuação dupla em `sentence()`; a revisão de código barrou 3 falhas jurídicas (sem vencimento na prestação, caução sem valor, fiador sem identificação) e a de segurança um regex com retrocesso cúbico: corrigidos. Páginas de SEO → #29; "Confira seus dados" → #30; pontos para o advogado na #21.
-- Visual e nome decididos (#10): DocGen, identidade do Figma do Theo. Protótipo das telas no canvas, esperando aprovação. Documento por IA fica para depois do MVP (M6, #24 a #28).
+- [x] #11 (T11). Página do recibo e formulário gerado (03/12/2026, em revisão). Layout DocGen (`src/layouts/Base.astro`, fontes auto-hospedadas pela Fonts API do Astro), páginas estáticas `/`, `/<documento>` (todas do registro), `/pedido` e `/privacidade` (provisória). Ilha React `DocumentForm` com máscaras, dinheiro em centavos, validação com o mesmo schema do servidor (`buildTemplateSchema`), resumo de erros acessível e Turnstile (`action: 'create_order'`). Servidor confere `action` e `hostname` (`TURNSTILE_ALLOWED_HOSTNAMES`, lista vazia = recusa). CSP por página no `<meta>` do Astro (hashes) + `public/_headers`. Conceito: CSP com hashes e por que `frame-ancestors` só funciona em cabeçalho. **Ação local:** acrescentar `TURNSTILE_ALLOWED_HOSTNAMES=example.com` ao seu `.dev.vars` (ver `.dev.vars.example`), senão o captcha recusa tudo no dev.
+- Visual e nome decididos (#10): DocGen, identidade do Figma do Theo. Protótipo das telas aprovado em 03/12/2026. Documento por IA fica para depois do MVP (M6, #24 a #28).
 
 ## Próximo passo
-Aprovar o protótipo (#10) para liberar a #11 (telas do recibo). Revisar o texto jurídico do PR da #16.
+Revisar e fazer merge do PR da #11 (telas do recibo). Depois, teste manual no navegador (formulário, Turnstile, prévia no celular). Em seguida, escolher o gateway Pix (#12) e subir o staging (T04, conta Cloudflare).
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.
 - Preço por documento (testar entre R$ 9,90 e R$ 19,90).
 - Nome do site e domínio.
-- Visual: prototipar as telas antes de codar o front.
 - Plano Workers Paid (US$ 5/mês): os números de CPU da T06 indicam que vai precisar; confirmar no staging.
 - Deploy de produção por tag/release: configurar no CI quando o staging estiver no ar.
 - Conta Cloudflare + token para o deploy de staging (variável `CLOUDFLARE_ACCOUNT_ID` e segredo `CLOUDFLARE_API_TOKEN` no GitHub).

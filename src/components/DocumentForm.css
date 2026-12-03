@@ -1,0 +1,180 @@
+.doc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.doc-form__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.doc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.doc-field__label {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.doc-field__optional {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.doc-field__help {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.doc-field input[type='text'],
+.doc-field input[type='date'],
+.doc-field select,
+.doc-field textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--text);
+  /* 16px: abaixo disso o iOS dá zoom ao focar o campo. */
+  font: inherit;
+  font-size: 16px;
+}
+
+.doc-field textarea {
+  padding: 12px 14px;
+  resize: vertical;
+}
+
+.doc-field input::placeholder {
+  color: #6b7a75;
+}
+
+.doc-field [aria-invalid='true'] {
+  border: 1.5px solid var(--error);
+}
+
+.doc-field__money {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-field__money span {
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.doc-form__error {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--error);
+}
+
+/* Vazia mas presente (sem display:none): uma região aria-live escondida não anuncia nada. */
+.doc-form__error:empty {
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.segmented__option {
+  position: relative;
+  display: flex;
+}
+
+.segmented__option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+}
+
+.segmented__option span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  font-size: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.segmented__option input:checked + span {
+  border: 1.5px solid var(--accent);
+  background: var(--mint-2);
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.segmented__option input:focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.doc-field--segmented[aria-invalid='true'] .segmented__option span {
+  border-color: var(--error);
+}
+
+.doc-form__summary {
+  padding: 14px 16px;
+  border: 1.5px solid var(--error);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.doc-form__summary-title {
+  margin: 0 0 6px;
+  font-weight: 700;
+  color: var(--error);
+}
+
+.doc-form__summary ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.doc-form__summary a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 0;
+  color: var(--error);
+}
+
+.doc-form__captcha {
+  min-height: 65px;
+}
+
+.doc-form__privacy,
+.doc-form__price {
+  margin: 0;
+}
+
+.doc-form__price {
+  text-align: center;
+}

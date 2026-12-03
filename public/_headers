@@ -1,0 +1,13 @@
+# Cabeçalhos das páginas e arquivos estáticos (Workers static assets).
+# As rotas /api/* não passam por aqui: o Hono põe os cabeçalhos delas (secureHeaders).
+#
+# CSP em duas partes, que o navegador aplica juntas (vale a mais restritiva):
+# - aqui, o que um <meta> não consegue: frame-ancestors (ninguém nos põe num iframe);
+# - no <meta> de cada página, gerado pelo Astro (security.csp no astro.config.mjs):
+#   default-src, script-src/style-src com os hashes dos inline, frame-src e object-src
+#   por página (Turnstile só nas páginas de formulário; blob: só no /pedido).
+/*
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
