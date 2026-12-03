@@ -295,19 +295,19 @@ describe('moneyField', () => {
 
   it('tem mínimo padrão de 1 centavo (aceita 1, recusa 0)', () => {
     expect(errorsOf(amount, 1)).toEqual([]);
-    expect(errorsOf(amount, 0)).toEqual(['O valor mínimo é R$\u00A00,01.']);
+    expect(errorsOf(amount, 0)).toEqual(['O valor mínimo é R$ 0,01.']);
   });
 
   it('tem máximo padrão de R$ 10.000.000,00 (aceita o limite, recusa 1 centavo a mais)', () => {
     expect(errorsOf(amount, 1_000_000_000)).toEqual([]);
-    expect(errorsOf(amount, 1_000_000_001)).toEqual(['O valor máximo é R$\u00A010.000.000,00.']);
+    expect(errorsOf(amount, 1_000_000_001)).toEqual(['O valor máximo é R$ 10.000.000,00.']);
   });
 
   it('respeita mínimo e máximo configurados', () => {
     expect(errorsOf(limited, 100)).toEqual([]);
     expect(errorsOf(limited, 50_000)).toEqual([]);
-    expect(errorsOf(limited, 99)).toEqual(['O valor mínimo é R$\u00A01,00.']);
-    expect(errorsOf(limited, 50_001)).toEqual(['O valor máximo é R$\u00A0500,00.']);
+    expect(errorsOf(limited, 99)).toEqual(['O valor mínimo é R$ 1,00.']);
+    expect(errorsOf(limited, 50_001)).toEqual(['O valor máximo é R$ 500,00.']);
   });
 
   it.each([
@@ -327,7 +327,7 @@ describe('moneyField', () => {
   });
 
   it('recusa valor negativo', () => {
-    expect(errorsOf(amount, -100)).toEqual(['O valor mínimo é R$\u00A00,01.']);
+    expect(errorsOf(amount, -100)).toEqual(['O valor mínimo é R$ 0,01.']);
   });
 
   it('expõe mínimo e máximo nos metadados', () => {
@@ -498,7 +498,7 @@ describe('optional', () => {
   });
 
   it('continua validando dinheiro quando preenchido', () => {
-    expect(errorsOf(amount, 0)).toEqual(['O valor mínimo é R$\u00A00,01.']);
+    expect(errorsOf(amount, 0)).toEqual(['O valor mínimo é R$ 0,01.']);
   });
 
   it('continua validando select quando preenchido', () => {
@@ -618,8 +618,8 @@ describe('schemaFromFields', () => {
 
   it.each([
     ['não inteiro', 10.5, 'Valor inválido.'],
-    ['abaixo do mínimo', 0, 'O valor mínimo é R$\u00A00,01.'],
-    ['acima do máximo', 1_000_000_001, 'O valor máximo é R$\u00A010.000.000,00.'],
+    ['abaixo do mínimo', 0, 'O valor mínimo é R$ 0,01.'],
+    ['acima do máximo', 1_000_000_001, 'O valor máximo é R$ 10.000.000,00.'],
   ])('recusa valor %s', (_, amount, message) => {
     const result = schema.safeParse({ ...validInput, amount });
     expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['amount'], message })]);
