@@ -1,5 +1,7 @@
 # Backlog do MVP
 
+> **As tarefas abertas vivem nas issues do GitHub; este arquivo é o histórico.** Criadas em 03/12/2026 com `/fabrica:backlog-para-issues`: [T04](https://github.com/TheoVillela/gerador-documentos/issues/8) · [T09](https://github.com/TheoVillela/gerador-documentos/issues/9) · [T10](https://github.com/TheoVillela/gerador-documentos/issues/10) · [T11](https://github.com/TheoVillela/gerador-documentos/issues/11) · [T12](https://github.com/TheoVillela/gerador-documentos/issues/12) · [T13](https://github.com/TheoVillela/gerador-documentos/issues/13) · [T14](https://github.com/TheoVillela/gerador-documentos/issues/14) · [T15](https://github.com/TheoVillela/gerador-documentos/issues/15) · [T16](https://github.com/TheoVillela/gerador-documentos/issues/16) · [T17](https://github.com/TheoVillela/gerador-documentos/issues/17) · [T18](https://github.com/TheoVillela/gerador-documentos/issues/18) · [T19](https://github.com/TheoVillela/gerador-documentos/issues/19) · [T20](https://github.com/TheoVillela/gerador-documentos/issues/20) · [T21](https://github.com/TheoVillela/gerador-documentos/issues/21).
+
 > Etapa 6 da skill `novo-projeto`. Status: **APROVADO em 02/12/2026**.
 > Base: `docs/ideia.md` e `docs/architecture.md`.
 

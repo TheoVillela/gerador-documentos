@@ -28,15 +28,16 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] T08. API: criar e consultar pedido (03/12/2026). Casos de uso `createOrder` e `getOrderSummary` em `src/domain/use-cases`; porta `CaptchaVerifier` + `TurnstileVerifier` (falha fechada); `POST /api/orders` (16 KB antes do JSON, 201/400/413/415/422/403/503) e `GET /api/orders/current` (token no `Authorization: Bearer`, mesmo 404 para ausente, mal formado ou inexistente); `no-store` e `secureHeaders`; logger tipado em `src/infra/log.ts`; `TURNSTILE_SECRET_KEY` em `secrets.required`. Decisões do Theo: token no fragmento do link + cabeçalho; e-mail só no checkout. 1057 testes. O test-engineer achou o 413 sem `no-store`; o code-reviewer, dois bloqueantes que só apareceriam fora da máquina (`fetch` sem `this` certo quebraria no workerd; tipos do `Env` dependiam do `.dev.vars` e o CI falharia): todos corrigidos com teste. Pendências para antes do deploy público anotadas no backlog (T04, T11, T17, T18).
 
+- [x] Adoção da fábrica (03/12/2026). Processo de desenvolvimento virou o plugin `fabrica` (repositório privado `TheoVillela/fabrica`): maestro + implementer, test-engineer, code-reviewer, security-reviewer. O `CLAUDE.md` segue o contrato da fábrica (o específico dos antigos `.claude/agents/` foi para as seções Fluxos críticos, Segurança e Checklist de revisão). Backlog virou as issues #8 a #21, com labels `estado:*` e milestones. Formato da prévia decidido: PDF com texto cortado (detalhes na #9).
+
 ## Próximo passo
-**T09. API: prévia com marca d'água.** Antes, decidir o formato da prévia (`architecture.md` seção 11). Ou a **T04** quando a conta Cloudflare existir.
+**#9 (T09). Prévia com trechos bloqueados**, depois do merge do PR #7: `/fabrica:maestro #9`. Daqui em diante, a fila é `gh issue list --label estado:pronta`.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.
 - Preço por documento (testar entre R$ 9,90 e R$ 19,90).
 - Nome do site e domínio.
 - Visual: prototipar as telas antes de codar o front.
-- Formato da prévia: PDF completo com marca d'água (removível), PDF com texto padrão cortado (recomendado) ou HTML. Decidir antes da T09.
 - Plano Workers Paid (US$ 5/mês): os números de CPU da T06 indicam que vai precisar; confirmar no staging.
 - Deploy de produção por tag/release: configurar no CI quando o staging estiver no ar.
 - Conta Cloudflare + token para o deploy de staging (variável `CLOUDFLARE_ACCOUNT_ID` e segredo `CLOUDFLARE_API_TOKEN` no GitHub).
