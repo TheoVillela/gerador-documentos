@@ -54,12 +54,16 @@ export function catalogoComDuasVersoes() {
 
 /** Captcha falso: devolve o resultado configurado e registra as chamadas. */
 export class FakeCaptcha implements CaptchaVerifier {
-  readonly calls: { token: string; remoteIp: string | null }[] = [];
+  readonly calls: { token: string; remoteIp: string | null; expectedAction: string }[] = [];
 
   constructor(public result: CaptchaResult = 'ok') {}
 
-  async verify(token: string, remoteIp: string | null): Promise<CaptchaResult> {
-    this.calls.push({ token, remoteIp });
+  async verify(
+    token: string,
+    remoteIp: string | null,
+    expectedAction: string,
+  ): Promise<CaptchaResult> {
+    this.calls.push({ token, remoteIp, expectedAction });
     return this.result;
   }
 }

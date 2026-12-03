@@ -4,7 +4,12 @@
  * `DocumentTemplate`, nunca um documento específico (open/closed).
  */
 import type { z } from 'zod';
-import { schemaFromFields, type Field, type FormData } from './validation/fields';
+import {
+  buildTemplateSchema,
+  type Field,
+  type FormCheck,
+  type FormData,
+} from './validation/fields';
 
 export interface TemplateMeta {
   /** Slug do documento, também usado na URL da página (ex.: "recibo"). */
@@ -65,7 +70,7 @@ export interface TemplateDefinition<F extends readonly Field[]> {
    * `ctx.addIssue({ code: 'custom', path: ['campo'], message })` para o erro
    * aparecer no campo certo do formulário.
    */
-  check?: (data: FormData<F>, ctx: z.RefinementCtx) => void;
+  check?: FormCheck<F>;
   /** Desenha o PDF a partir dos dados JÁ validados (nunca é chamado com dado cru). */
   render(data: FormData<F>, options: RenderOptions): Promise<Uint8Array>;
 }
@@ -73,14 +78,13 @@ export interface TemplateDefinition<F extends readonly Field[]> {
 export function defineTemplate<const F extends readonly Field[]>(
   definition: TemplateDefinition<F>,
 ): DocumentTemplate {
-  const base = schemaFromFields(definition.fields);
-  const schema = definition.check ? base.superRefine(definition.check) : base;
+  const schema = buildTemplateSchema(definition.fields, definition.check);
   return {
     meta: definition.meta,
     fields: definition.fields,
     schema,
     async generate(input, options) {
-      const data = schema.parse(input) as FormData<F>;
+      const data = schema.parse(input);
       return definition.render(data, options);
     },
   };

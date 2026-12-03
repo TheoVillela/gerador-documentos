@@ -126,12 +126,14 @@ describe('createOrder: caminho feliz', () => {
     expect(order.expiresAt).toEqual(computeExpiresAt(new Date(AGORA)));
   });
 
-  it('passa o token do captcha e o IP para o verificador', async () => {
+  it('passa o token do captcha, o IP e a ação create_order para o verificador', async () => {
     const { deps, captcha } = setup();
 
     await createOrder(input({ captchaToken: 'tok-abc', remoteIp: '198.51.100.9' }), deps);
 
-    expect(captcha.calls).toEqual([{ token: 'tok-abc', remoteIp: '198.51.100.9' }]);
+    expect(captcha.calls).toEqual([
+      { token: 'tok-abc', remoteIp: '198.51.100.9', expectedAction: 'create_order' },
+    ]);
   });
 
   it('aceita IP ausente (null) e repassa null ao verificador', async () => {

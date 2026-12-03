@@ -10,6 +10,10 @@
   // Segredos obrigatórios (valores via `wrangler secret put`; localmente, .dev.vars).
   // Declarar aqui faz o `wrangler types` gerar o Env sem depender do .dev.vars (o CI não tem).
   "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
+  // Hostnames aceitos na resposta do Turnstile (separados por vírgula). Vazio = todo
+  // captcha é recusado (falha fechada). PLACEHOLDER: preencher com o domínio de
+  // produção quando ele for decidido. Localmente, o .dev.vars sobrescreve (ver .dev.vars.example).
+  "vars": { "TURNSTILE_ALLOWED_HOSTNAMES": "" },
   "triggers": {
     // 06:00 UTC = 03:00 em Brasília. Limpeza diária (LGPD).
     "crons": ["0 6 * * *"],
@@ -30,6 +34,9 @@
     "staging": {
       "name": "gerador-documentos-staging",
       "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
+      // "vars" não são herdadas. PLACEHOLDER: o hostname do staging (*.workers.dev ou
+      // subdomínio) quando a conta Cloudflare existir (issue do staging).
+      "vars": { "TURNSTILE_ALLOWED_HOSTNAMES": "" },
       "triggers": { "crons": ["0 6 * * *"] },
       "d1_databases": [
         {

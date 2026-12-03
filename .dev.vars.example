@@ -13,3 +13,8 @@
 #
 # Anti-bot — chave de teste oficial do Turnstile (sempre passa). Em produção, a chave real.
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+#
+# Hostnames aceitos na resposta do Turnstile (vírgulas). A chave secreta de TESTE
+# sempre responde hostname "example.com" (e sem "action"), não "localhost":
+# https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+TURNSTILE_ALLOWED_HOSTNAMES=example.com

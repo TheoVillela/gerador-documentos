@@ -1,0 +1,174 @@
+---
+/**
+ * Prévia do pedido. Estática: o conteúdo vem da API, com o token lido do
+ * fragmento (`/pedido#<token>`) por um script do próprio site (sem terceiros).
+ */
+import Base from '../layouts/Base.astro';
+import { templates } from '../templates';
+
+export const prerender = true;
+
+// Nome e página de cada documento, para a tela e o "Corrigir dados" (só dados públicos).
+const directory = JSON.stringify(
+  Object.fromEntries(
+    templates.list().map((t) => [t.meta.id, { name: t.meta.name, path: `/${t.meta.id}` }]),
+  ),
+);
+---
+
+<Base
+  title="Prévia do seu documento | DocGen"
+  description="Confira a prévia do seu documento antes de pagar."
+  csp="preview"
+  noindex
+>
+  <div class="container container--narrow order" id="pedido" data-templates={directory}>
+    <section data-el="loading" aria-live="polite">
+      <p class="muted">Carregando seu pedido...</p>
+    </section>
+
+    <section data-el="not-found" hidden>
+      <h1 tabindex="-1">Não encontramos este pedido.</h1>
+      <p class="muted">Ele pode ter expirado. Os pedidos ficam guardados por 30 dias.</p>
+      <a class="button" href="/">
+        Ir para o início
+      </a>
+    </section>
+
+    <section data-el="error" hidden>
+      <h1 tabindex="-1">Não foi possível carregar o pedido.</h1>
+      <p class="muted">Confira sua conexão e tente de novo.</p>
+      <button type="button" class="button" data-el="retry">
+        Tentar de novo
+      </button>
+    </section>
+
+    <section data-el="content" hidden>
+      <p class="eyebrow">Prévia</p>
+      <h1 tabindex="-1">
+        Confira antes de <span class="accent">pagar.</span>
+      </h1>
+
+      <div class="order__preview">
+        <p class="muted small" data-el="preview-status" aria-live="polite">
+          Gerando a prévia...
+        </p>
+        <iframe data-el="preview-frame" title="Prévia do documento em PDF" hidden></iframe>
+      </div>
+      <a class="order__open" data-el="preview-open" href="#" target="_blank" hidden>
+        Abrir prévia em tela cheia
+      </a>
+
+      <div class="card order__summary">
+        <div>
+          <p class="order__doc" data-el="doc-name"></p>
+          <p class="muted small">PDF completo, sem marca d'água</p>
+        </div>
+        <p class="order__price" data-el="price"></p>
+      </div>
+
+      <button type="button" class="button button--block" disabled>
+        Pagamento em breve
+      </button>
+      <a class="button button--secondary button--block" data-el="fix" href="/">
+        Corrigir dados
+      </a>
+      <p class="muted small order__note">
+        A marca d'água e os trechos bloqueados somem no documento final.
+      </p>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { initOrderPage } from '../components/order/order-page';
+
+  const root = document.getElementById('pedido');
+  if (root) initOrderPage(root);
+</script>
+
+<style>
+  .order {
+    padding-top: 28px;
+  }
+
+  .order section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .order section[hidden] {
+    display: none;
+  }
+
+  .order h1 {
+    margin: 0;
+    font-size: 28px;
+  }
+
+  .order p {
+    margin: 0;
+  }
+
+  .order__preview {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    overflow: hidden;
+    box-shadow: 0 20px 40px -24px rgba(22, 58, 49, 0.35);
+  }
+
+  .order__preview p {
+    padding: 14px 16px;
+  }
+
+  .order__preview p:empty {
+    display: none;
+  }
+
+  .order__preview iframe {
+    display: block;
+    width: 100%;
+    height: 70vh;
+    min-height: 420px;
+    border: 0;
+  }
+
+  .order__preview iframe[hidden] {
+    display: none;
+  }
+
+  .order__open {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  .order__open[hidden] {
+    display: none;
+  }
+
+  .order__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .order__doc {
+    font-weight: 600;
+  }
+
+  .order__price {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  .order__note {
+    text-align: center;
+  }
+</style>

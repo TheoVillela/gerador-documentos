@@ -1,0 +1,73 @@
+---
+/**
+ * PROVISÓRIA: versão mínima para o link do formulário não quebrar. O texto
+ * definitivo (revisado) vem com a política de privacidade e os termos de uso.
+ */
+import Base from '../layouts/Base.astro';
+
+export const prerender = true;
+---
+
+<Base
+  title="Política de privacidade | DocGen"
+  description="Quais dados o DocGen coleta, para quê e por quanto tempo."
+>
+  <article class="container container--narrow privacy">
+    <p class="eyebrow">Privacidade</p>
+    <h1>
+      Política de <span class="accent">privacidade</span>
+    </h1>
+    <p class="muted small">Versão provisória, em revisão.</p>
+
+    <h2>O que coletamos</h2>
+    <p>
+      Só os dados que você digita no formulário do documento (por exemplo, nomes, CPF ou CNPJ,
+      endereço e valores). Eles servem para montar o documento que você pediu, e para nada mais.
+    </p>
+
+    <h2>Verificação anti-robô</h2>
+    <p>
+      Para impedir que robôs criem pedidos em massa, usamos o Cloudflare Turnstile. Para isso são
+      tratados o seu endereço IP e informações técnicas do navegador (como tipo e versão), só para
+      essa verificação.
+    </p>
+
+    <h2>Sem conta</h2>
+    <p>
+      Você não cria conta nem senha. O seu pedido é aberto por um link secreto, que só você recebe.
+    </p>
+
+    <h2>Por quanto tempo</h2>
+    <p>
+      Os dados do formulário e o PDF são apagados automaticamente <strong>30 dias</strong> depois do
+      pedido.
+    </p>
+
+    <h2>Com quem compartilhamos</h2>
+    <p>
+      Não vendemos nem compartilhamos os seus dados para publicidade. Usamos serviços necessários
+      para o site funcionar: a hospedagem (Cloudflare), a verificação anti-robô (Cloudflare
+      Turnstile) e, no pagamento, o processador do Pix.
+    </p>
+  </article>
+</Base>
+
+<style>
+  .privacy {
+    padding-top: 32px;
+  }
+
+  .privacy h1 {
+    margin: 0 0 6px;
+    font-size: 32px;
+  }
+
+  .privacy h2 {
+    margin: 28px 0 8px;
+    font-size: 20px;
+  }
+
+  .privacy p {
+    margin: 0 0 10px;
+  }
+</style>

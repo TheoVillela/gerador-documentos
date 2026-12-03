@@ -2,11 +2,14 @@
  * Caso de uso: criar um pedido a partir do formulário.
  * Puro (só portas): a rota HTTP traduz o resultado em status e JSON.
  */
-import type { z } from 'zod';
+import { CAPTCHA_ACTIONS } from '../captcha-actions';
 import { newDraftOrder } from '../orders';
 import type { CaptchaVerifier, Clock, OrderRepository } from '../ports';
 import type { TemplateCatalog } from '../templates';
 import { generateToken, hashToken } from '../token';
+import { fieldErrors, type FieldError } from '../validation/field-errors';
+
+export type { FieldError };
 
 export interface CreateOrderInput {
   templateId: string;
@@ -21,12 +24,6 @@ export interface CreateOrderDeps {
   templates: TemplateCatalog;
   captcha: CaptchaVerifier;
   clock: Clock;
-}
-
-/** Erro de um campo do formulário, para a tela mostrar ao lado do campo. */
-export interface FieldError {
-  path: string;
-  message: string;
 }
 
 export type CreateOrderResult =
@@ -57,7 +54,11 @@ export async function createOrder(
     return { ok: false, error: 'invalid_form', fields: fieldErrors(parsed.error, known) };
   }
 
-  const captcha = await deps.captcha.verify(input.captchaToken, input.remoteIp);
+  const captcha = await deps.captcha.verify(
+    input.captchaToken,
+    input.remoteIp,
+    CAPTCHA_ACTIONS.createOrder,
+  );
   if (captcha === 'unavailable') return { ok: false, error: 'captcha_unavailable' };
   if (captcha !== 'ok') return { ok: false, error: 'captcha_failed' };
 
@@ -80,19 +81,4 @@ export async function createOrder(
     templateId: order.templateId,
     templateVersion: order.templateVersion,
   };
-}
-
-/**
- * Só erros de campos conhecidos, um por campo (o primeiro).
- * Chave desconhecida (`unrecognized_keys`) fica de fora: o Zod repete o NOME da
- * chave, que pode ser dado pessoal colado no lugar errado. A tela recebe só o código.
- */
-function fieldErrors(error: z.ZodError, known: ReadonlySet<string>): FieldError[] {
-  const out = new Map<string, string>();
-  for (const issue of error.issues) {
-    const [first] = issue.path;
-    if (typeof first !== 'string' || !known.has(first) || out.has(first)) continue;
-    out.set(first, issue.message);
-  }
-  return [...out].map(([path, message]) => ({ path, message }));
 }

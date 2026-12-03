@@ -11,6 +11,12 @@ const MAX_TOKEN_LENGTH = 2048;
 
 export interface TurnstileOptions {
   secretKey: string;
+  /**
+   * Hostnames onde o widget pode ter sido resolvido (ex.: `["docgen.com.br"]`).
+   * Lista vazia = toda verificação é `rejected` (falha fechada): sem ela, um token
+   * emitido em outro site com a nossa site key passaria.
+   */
+  allowedHostnames: readonly string[];
   timeoutMs?: number;
   /** Injetável para teste; no Worker é o `fetch` global. */
   fetch?: typeof fetch;
@@ -19,18 +25,30 @@ export interface TurnstileOptions {
 export class TurnstileVerifier implements CaptchaVerifier {
   private readonly fetch: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly allowedHostnames: ReadonlySet<string>;
 
   constructor(private readonly options: TurnstileOptions) {
     // Embrulhado numa função: guardar o `fetch` global como método e chamá-lo com
     // `this` = esta instância lança "Illegal invocation" no workerd (no Node passa).
     this.fetch = options.fetch ?? ((input, init) => fetch(input, init));
     this.timeoutMs = options.timeoutMs ?? 5000;
+    this.allowedHostnames = new Set(normalizeHostnames(options.allowedHostnames));
   }
 
-  async verify(token: string, remoteIp: string | null): Promise<CaptchaResult> {
+  async verify(
+    token: string,
+    remoteIp: string | null,
+    expectedAction: string,
+  ): Promise<CaptchaResult> {
     // Sem segredo é erro de deploy: lança (vira 500 + log) só nas rotas que usam o
     // captcha. No construtor derrubaria toda requisição, inclusive o /api/health.
     if (!this.options.secretKey) throw new Error('TURNSTILE_SECRET_KEY is not configured');
+    if (this.allowedHostnames.size === 0) {
+      // Configuração faltando, não ataque: warn para aparecer no painel. Recusa sem
+      // gastar a chamada à Cloudflare.
+      log.warn({ event: 'captcha.misconfigured', error: 'no_allowed_hostnames' });
+      return 'rejected';
+    }
     // Token vazio ou gigante nem vai para a Cloudflare.
     if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) return 'rejected';
 
@@ -50,7 +68,7 @@ export class TurnstileVerifier implements CaptchaVerifier {
         return 'unavailable';
       }
       const result: unknown = await response.json();
-      return isSuccess(result) ? 'ok' : 'rejected';
+      return this.judge(result, expectedAction);
     } catch (err) {
       // Rede, timeout ou JSON inválido: não sabemos a resposta. Falha fechada.
       // Loga só o nome (TimeoutError, TypeError...): sem ele, um bug de configuração
@@ -59,10 +77,52 @@ export class TurnstileVerifier implements CaptchaVerifier {
       return 'unavailable';
     }
   }
+
+  /** `ok` só com `success === true`, a ação esperada e um hostname da lista. */
+  private judge(result: unknown, expectedAction: string): CaptchaResult {
+    if (!isRecord(result) || result.success !== true) return 'rejected';
+
+    // As chaves de TESTE da Cloudflare não devolvem `action` (e o hostname é sempre
+    // "example.com"). Só nesse caso a ação fica sem conferir: com a chave de teste
+    // configurada, qualquer token de teste já passa, então não há o que proteger.
+    const testingKey =
+      isRecord(result.metadata) && result.metadata.result_with_testing_key === true;
+    const actionOk =
+      result.action === expectedAction || (testingKey && result.action === undefined);
+    if (!actionOk) {
+      log.info({ event: 'captcha.rejected', error: 'action_mismatch' });
+      return 'rejected';
+    }
+
+    const hostname = typeof result.hostname === 'string' ? result.hostname.toLowerCase() : '';
+    if (!this.allowedHostnames.has(hostname)) {
+      // warn: quase sempre é a lista do ambiente desatualizada (domínio novo).
+      log.warn({ event: 'captcha.rejected', error: 'hostname_mismatch' });
+      return 'rejected';
+    }
+    return 'ok';
+  }
 }
 
-function isSuccess(result: unknown): boolean {
-  return typeof result === 'object' && result !== null && 'success' in result
-    ? result.success === true
-    : false;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * `TURNSTILE_ALLOWED_HOSTNAMES` ("a.com, b.com") → `["a.com", "b.com"]`.
+ * Espaços e itens vazios somem; tudo em minúsculas (hostname não diferencia).
+ * Item com `/` ou `:` (URL, porta: "https://a.com") nunca bate com o `hostname` da
+ * Cloudflare: é descartado, com warn de configuração (sem o valor).
+ */
+export function parseAllowedHostnames(value: string | undefined): string[] {
+  const entries = normalizeHostnames((value ?? '').split(','));
+  const valid = entries.filter((h) => !/[/:]/.test(h));
+  if (valid.length < entries.length) {
+    log.warn({ event: 'captcha.misconfigured', error: 'invalid_hostname_entry' });
+  }
+  return valid;
+}
+
+function normalizeHostnames(list: readonly string[]): string[] {
+  return list.map((h) => h.trim().toLowerCase()).filter((h) => h.length > 0);
 }
