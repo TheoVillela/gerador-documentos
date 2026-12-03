@@ -371,12 +371,24 @@ describe('hasOnlyAllowedChars', () => {
     expect(hasOnlyAllowedChars('“Fulano” ‘de Tal’ – teste — fim • item', false)).toBe(true);
   });
 
-  it('aceita nomes estrangeiros do Latin Extended-A (ł, ő, ž, ş, Ā)', () => {
-    expect(hasOnlyAllowedChars('Łukasz Erdős Žižek Şahin Ārvo', false)).toBe(true);
+  it('aceita as letras do Latin Extended-A que a fonte WinAnsi desenha (Œ œ Š š Ÿ Ž ž)', () => {
+    expect(hasOnlyAllowedChars('Œuvre œil Šimon šal Ÿves Žana žito', false)).toBe(true);
   });
 
-  it('aceita os limites das faixas Latin-1 (À, Ö, Ø, ö, ø, ÿ) e Extended-A (Ā, ſ)', () => {
-    expect(hasOnlyAllowedChars('ÀÖØöøÿĀſ', false)).toBe(true);
+  it('aceita os limites da faixa Latin-1 (À, Ö, Ø, ö, ø, ÿ)', () => {
+    expect(hasOnlyAllowedChars('ÀÖØöøÿ', false)).toBe(true);
+  });
+
+  it.each([
+    ['Ł (U+0141)', 0x141],
+    ['ő (U+0151)', 0x151],
+    ['ş (U+015F)', 0x15f],
+    ['ą (U+0105)', 0x105],
+    ['č (U+010D)', 0x10d],
+    ['Ā (U+0100, início da faixa Extended-A)', 0x100],
+    ['ſ (U+017F, fim da faixa Extended-A)', 0x17f],
+  ])('recusa %s, do Latin Extended-A, que a fonte WinAnsi não desenha', (_, codePoint) => {
+    expect(hasOnlyAllowedChars(`Nome ${String.fromCodePoint(codePoint)}`, false)).toBe(false);
   });
 
   it('aceita texto vazio', () => {
