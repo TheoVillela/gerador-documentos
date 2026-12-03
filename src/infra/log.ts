@@ -1,0 +1,40 @@
+/**
+ * Log estruturado (uma linha JSON por evento, lida pelo Workers Logs).
+ *
+ * Os campos aceitos são uma lista fechada e tipada: `formData`, `email`, CPF ou
+ * qualquer dado do formulário nem compilam como campo de log (o TypeScript recusa
+ * propriedade a mais num objeto literal). Para logar algo novo, acrescente o campo
+ * aqui e pense duas vezes se ele pode carregar dado pessoal.
+ */
+export interface LogFields {
+  /** Nome do evento, em `area.acao` (ex.: `order.created`). */
+  event: string;
+  order_id?: string;
+  template_id?: string;
+  template_version?: number;
+  status?: string;
+  /** Código de erro nosso (`captcha_failed`) ou `err.name`. NUNCA `err.message`. */
+  error?: string;
+  component?: string;
+  duration_ms?: number;
+}
+
+type Level = 'info' | 'warn' | 'error';
+
+function write(level: Level, fields: LogFields) {
+  const line = JSON.stringify({ level, ...fields });
+  if (level === 'error') console.error(line);
+  else if (level === 'warn') console.warn(line);
+  else console.log(line);
+}
+
+export const log = {
+  info: (fields: LogFields) => write('info', fields),
+  warn: (fields: LogFields) => write('warn', fields),
+  error: (fields: LogFields) => write('error', fields),
+};
+
+/** Nome do erro para o log: a mensagem pode carregar query, parâmetros ou texto digitado. */
+export function errorName(err: unknown): string {
+  return err instanceof Error ? err.name : 'unknown';
+}

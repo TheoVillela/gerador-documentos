@@ -36,13 +36,24 @@ export interface DocumentTemplate {
    * Valida e normaliza o formulário. Sempre gerado de `fields` (+ `check`):
    * não existe como um documento declarar campos e validar outros.
    */
-  schema: z.ZodType;
+  schema: z.ZodType<Record<string, unknown>>;
   /**
    * Valida `input` com o `schema` e só então desenha o PDF. É o ÚNICO caminho
    * até o `render`: dado não validado nunca chega ao PDF (nem num pedido antigo,
    * que é revalidado com o schema da versão que comprou). Lança `ZodError` se inválido.
    */
   generate(input: unknown, options: RenderOptions): Promise<Uint8Array>;
+}
+
+/**
+ * O que os casos de uso precisam do registro de documentos (src/templates).
+ * Interface aqui para o domínio não depender da pasta de templates.
+ */
+export interface TemplateCatalog {
+  /** Última versão (pedidos novos). */
+  latest(id: string): DocumentTemplate | null;
+  /** Versão exata (pedido antigo gera com a versão que comprou). */
+  get(id: string, version: number): DocumentTemplate | null;
 }
 
 /** O que cada documento declara na sua pasta. */

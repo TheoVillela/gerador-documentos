@@ -7,6 +7,9 @@
   "compatibility_date": "2026-11-29",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Segredos obrigatórios (valores via `wrangler secret put`; localmente, .dev.vars).
+  // Declarar aqui faz o `wrangler types` gerar o Env sem depender do .dev.vars (o CI não tem).
+  "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
   "triggers": {
     // 06:00 UTC = 03:00 em Brasília. Limpeza diária (LGPD).
     "crons": ["0 6 * * *"],
@@ -26,6 +29,7 @@
   "env": {
     "staging": {
       "name": "gerador-documentos-staging",
+      "secrets": { "required": ["TURNSTILE_SECRET_KEY"] },
       "triggers": { "crons": ["0 6 * * *"] },
       "d1_databases": [
         {

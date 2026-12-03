@@ -1,8 +1,9 @@
-import type { DocumentTemplate } from '../domain/templates';
+import type { DocumentTemplate, TemplateCatalog } from '../domain/templates';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export interface TemplateRegistry {
+/** Implementa a porta `TemplateCatalog` do domínio (e lista, para as páginas). */
+export interface TemplateRegistry extends TemplateCatalog {
   /** Todos os documentos, na última versão (para listar páginas). */
   list(): DocumentTemplate[];
   /** Última versão do documento (para pedidos novos). */

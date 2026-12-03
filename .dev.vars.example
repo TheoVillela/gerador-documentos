@@ -11,5 +11,5 @@
 # E-mail — tarefa de entrega
 # RESEND_API_KEY=
 #
-# Anti-bot — chaves de teste oficiais do Turnstile (sempre passam)
-# TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+# Anti-bot — chave de teste oficial do Turnstile (sempre passa). Em produção, a chave real.
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
