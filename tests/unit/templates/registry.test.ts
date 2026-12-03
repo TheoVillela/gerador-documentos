@@ -114,6 +114,11 @@ describe('createRegistry', () => {
 
 describe('registro da aplicação (src/templates)', () => {
   it('sobe sem erro e lista os documentos registrados', () => {
-    expect(templates.list().map((t) => t.meta.id)).toEqual(['recibo']);
+    expect(templates.list().map((t) => t.meta.id)).toEqual([
+      'recibo',
+      'contrato-de-aluguel',
+      'declaracao-de-residencia',
+      'prestacao-de-servicos',
+    ]);
   });
 });
