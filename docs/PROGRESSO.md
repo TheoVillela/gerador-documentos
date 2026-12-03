@@ -26,8 +26,10 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] T07. Template: recibo (03/12/2026). `src/domain/format` (`formatCpf`/`Cnpj`/`CpfOrCnpj`/`Cep`/`Brl`/`DateLong` e `amountInWords`, testado com um parser que lê o extenso de volta em ~7.500 valores); `src/templates/recibo` (schema, meta, render) registrado; `RenderOptions.createdAt`. Preço provisório R$ 9,90. Data sem limite "até hoje" (decisão do Theo). 912 testes. Revisões: aprovadas com ressalvas (crase em "referente a", vírgula sem documento do pagador, um só formatador de reais), corrigidas; notas para a T08/T09 no backlog.
 
+- [x] T08. API: criar e consultar pedido (03/12/2026). Casos de uso `createOrder` e `getOrderSummary` em `src/domain/use-cases`; porta `CaptchaVerifier` + `TurnstileVerifier` (falha fechada); `POST /api/orders` (16 KB antes do JSON, 201/400/413/415/422/403/503) e `GET /api/orders/current` (token no `Authorization: Bearer`, mesmo 404 para ausente, mal formado ou inexistente); `no-store` e `secureHeaders`; logger tipado em `src/infra/log.ts`; `TURNSTILE_SECRET_KEY` em `secrets.required`. Decisões do Theo: token no fragmento do link + cabeçalho; e-mail só no checkout. 1057 testes. O test-engineer achou o 413 sem `no-store`; o code-reviewer, dois bloqueantes que só apareceriam fora da máquina (`fetch` sem `this` certo quebraria no workerd; tipos do `Env` dependiam do `.dev.vars` e o CI falharia): todos corrigidos com teste. Pendências para antes do deploy público anotadas no backlog (T04, T11, T17, T18).
+
 ## Próximo passo
-**T08. API: criar e consultar pedido.** Ou a **T04** quando a conta Cloudflare existir.
+**T09. API: prévia com marca d'água.** Antes, decidir o formato da prévia (`architecture.md` seção 11). Ou a **T04** quando a conta Cloudflare existir.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.

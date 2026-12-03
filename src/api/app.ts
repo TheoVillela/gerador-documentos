@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
-import { buildDeps, type BuildDeps, type Deps } from './deps';
-
-type AppEnv = { Bindings: Env; Variables: { deps: Deps } };
+import { secureHeaders } from 'hono/secure-headers';
+import type { AppEnv } from './app-env';
+import { buildDeps, type BuildDeps } from './deps';
+import { errorName, log } from '../infra/log';
+import { ordersRoutes } from './orders';
 
 export interface ApiOptions {
   /** Cada checagem do health falha se demorar mais que isto (o monitor vê 503, não timeout). */
@@ -30,6 +32,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 export function createApi(build: BuildDeps = buildDeps, options: ApiOptions = DEFAULT_OPTIONS) {
   const api = new Hono<AppEnv>().basePath('/api');
 
+  // nosniff, Referrer-Policy: no-referrer, X-Frame-Options etc. em toda resposta da API.
+  api.use(secureHeaders());
+
   api.use(async (c, next) => {
     c.set('deps', build(c.env));
     await next();
@@ -51,28 +56,25 @@ export function createApi(build: BuildDeps = buildDeps, options: ApiOptions = DE
     for (const [i, [name]] of checks.entries()) {
       const result = results[i];
       if (result.status === 'rejected') {
-        console.error(
-          JSON.stringify({
-            level: 'error',
-            event: 'health.check_failed',
-            component: name,
-            // Só o nome, como no onError: a mensagem pode carregar dados.
-            error: result.reason instanceof Error ? result.reason.name : 'unknown',
-          }),
-        );
+        // Só o nome, como no onError: a mensagem pode carregar dados.
+        log.error({
+          event: 'health.check_failed',
+          component: name,
+          error: errorName(result.reason),
+        });
       }
     }
     return c.json({ status: 'error', failed }, 503);
   });
+
+  api.route('/orders', ordersRoutes);
 
   api.notFound((c) => c.json({ error: 'not_found' }, 404));
 
   api.onError((err, c) => {
     // Só o nome do erro: a mensagem de erro do banco (Drizzle) traz a query e os
     // parâmetros, que podem conter dados pessoais.
-    console.error(
-      JSON.stringify({ level: 'error', event: 'api.unhandled_error', error: err.name }),
-    );
+    log.error({ event: 'api.unhandled_error', error: errorName(err) });
     return c.json({ error: 'internal_error' }, 500);
   });
 

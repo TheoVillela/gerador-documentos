@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createApi } from '../../src/api/app';
 import type { Deps, HealthCheck } from '../../src/api/deps';
-import type { FileStorage, OrderRepository, PaymentRepository } from '../../src/domain/ports';
+import type {
+  CaptchaVerifier,
+  FileStorage,
+  OrderRepository,
+  PaymentRepository,
+} from '../../src/domain/ports';
+import type { TemplateCatalog } from '../../src/domain/templates';
 
 /** Deps falsas: só os healthChecks importam aqui; o resto nunca é chamado. */
 function fakeDeps(healthChecks: Record<string, HealthCheck>): Deps {
@@ -10,6 +16,8 @@ function fakeDeps(healthChecks: Record<string, HealthCheck>): Deps {
     payments: {} as PaymentRepository,
     files: {} as FileStorage,
     clock: { now: () => new Date('2026-12-02T12:00:00.000Z') },
+    captcha: {} as CaptchaVerifier,
+    templates: {} as TemplateCatalog,
     healthChecks,
   };
 }

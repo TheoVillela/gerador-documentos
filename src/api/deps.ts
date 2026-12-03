@@ -1,14 +1,23 @@
 /**
  * Composition root: o ÚNICO lugar que sabe quais implementações concretas
- * (D1, R2, relógio do sistema) atendem às portas do domínio.
+ * (D1, R2, Turnstile, relógio do sistema) atendem às portas do domínio.
  * As rotas recebem `Deps` prontas; os testes passam fakes no lugar.
  */
-import type { Clock, FileStorage, OrderRepository, PaymentRepository } from '../domain/ports';
+import type {
+  CaptchaVerifier,
+  Clock,
+  FileStorage,
+  OrderRepository,
+  PaymentRepository,
+} from '../domain/ports';
+import type { TemplateCatalog } from '../domain/templates';
 import { createDb } from '../infra/d1/db';
 import { D1OrderRepository } from '../infra/d1/order-repository';
 import { D1PaymentRepository } from '../infra/d1/payment-repository';
 import { R2FileStorage } from '../infra/r2-file-storage';
 import { systemClock } from '../infra/system-clock';
+import { TurnstileVerifier } from '../infra/turnstile';
+import { templates } from '../templates';
 
 /** Uma checagem de saúde: resolve se o componente responde, rejeita se não. */
 export type HealthCheck = () => Promise<void>;
@@ -18,6 +27,8 @@ export interface Deps {
   payments: PaymentRepository;
   files: FileStorage;
   clock: Clock;
+  captcha: CaptchaVerifier;
+  templates: TemplateCatalog;
   healthChecks: Readonly<Record<string, HealthCheck>>;
 }
 
@@ -30,6 +41,8 @@ export const buildDeps: BuildDeps = (env) => {
     payments: new D1PaymentRepository(db),
     files: new R2FileStorage(env.FILES),
     clock: systemClock,
+    captcha: new TurnstileVerifier({ secretKey: env.TURNSTILE_SECRET_KEY }),
+    templates,
     // Só operações constantes e sem dados de usuário: a mensagem de erro não pode
     // carregar nada pessoal. `head` é operação classe B do R2 (barata) e não lista chaves.
     healthChecks: {

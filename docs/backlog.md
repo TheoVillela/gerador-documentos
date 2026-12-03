@@ -63,6 +63,8 @@
 - CI roda as migrations do D1 de staging antes do deploy.
 - O D1 de staging já está declarado no `wrangler.jsonc` (T01) sem `database_id`: criar o banco antes (`wrangler d1 create gerador-documentos-staging`) e gravar o id, ou confirmar que `wrangler d1 migrations apply DB --env staging --remote` funciona com o provisionamento automático.
 - `https://<staging>/api/health` responde 200. Monitor do UptimeRobot apontado para ele.
+- `npx wrangler secret put TURNSTILE_SECRET_KEY --env staging` (sem ele, todo `POST /api/orders` dá 500). Produção usa a chave real, nunca a de teste `1x…AA` (que aceita qualquer token).
+- Com o staging no ar: fazer um `GET /api/orders/current` com token falso e conferir no Workers Logs e no `wrangler tail` que o cabeçalho `Authorization` aparece mascarado.
 **Conceito:** ambientes isolados; princípio do menor privilégio em tokens. 🔒
 
 ---
@@ -110,7 +112,7 @@
 ## M3. Pedido
 
 ### T08. API: criar e consultar pedido · M
-**Objetivo:** `POST /api/orders` e `GET /api/orders/:token`.
+**Objetivo:** `POST /api/orders` e `GET /api/orders/current` (token no cabeçalho `Authorization: Bearer`; decidido em 03/12/2026, ver `architecture.md` seção 10).
 **Feito quando:**
 - `POST` valida `template_id` + dados com o schema do template, verifica o Turnstile **no servidor**, cria o pedido `draft` com `template_version` e preço, devolve o token (uma única vez).
 - `GET` devolve só o status e o que a tela precisa (sem dados pessoais desnecessários). Token desconhecido → 404.
@@ -126,7 +128,7 @@
 **Conceito:** nunca confiar no cliente; respostas que não revelam existência de recursos. 🔒
 
 ### T09. API: prévia com marca d'água · P
-**Objetivo:** `GET /api/orders/:token/preview` devolve o PDF com marca d'água.
+**Objetivo:** `GET /api/orders/current/preview` (token no `Authorization: Bearer`, como na T08) devolve o PDF com marca d'água.
 **Feito quando:**
 - Só funciona com token válido; cabeçalhos `Content-Type`, `Content-Disposition: inline`, `Cache-Control: no-store`.
 - Prévia nunca é salva no R2 (gerada sob demanda).
@@ -155,6 +157,9 @@
 - Acessível (rótulos, foco, erros anunciados) e funcionando bem no celular.
 - Testes de unidade do gerador de formulário.
 **Dependências novas:** nenhuma prevista (máscaras simples feitas à mão). Se surgir necessidade, justificar aqui.
+- Página `/pedido`: lê o token do fragmento (`#<token>`), guarda em memória e tira da barra com `history.replaceState`; `Referrer-Policy: no-referrer` e **nenhum script de terceiros** (analytics lê `location.href` com o fragmento).
+- Widget do Turnstile com `action: 'create_order'`; o servidor passa a conferir `action` e `hostname` (lista em variável de ambiente) na resposta do siteverify.
+- Formulário avisa a coleta e o prazo de guarda antes de enviar (link para a política de privacidade).
 **Conceito:** ilhas (*islands architecture*); acessibilidade de formulários.
 
 ---
@@ -226,6 +231,7 @@
 - Páginas: política de privacidade, termos de uso e aviso jurídico, ligadas no rodapé e no formulário.
 - Ordem: apaga o PDF no R2 primeiro e só depois `erasePersonalData` (falha no R2 → tenta de novo no dia seguinte, sem PDF órfão).
 - Testes com relógio falso: o que vence é apagado, o que não vence fica, o PDF some do R2; falha no R2 mantém o `pdf_key`.
+- Prazo menor para pedidos não pagos: `draft`/`awaiting_payment` apagam o `form_data` em ~48 h; 30 dias só para pedidos pagos. A política de privacidade diz os prazos e que o IP vai para a Cloudflare no Turnstile.
 **Conceito:** minimização de dados e retenção. 🔒
 
 ### T18. Endurecimento de segurança · M
@@ -236,6 +242,8 @@
 - Conferir o checklist de deploy de `architecture.md` (seção 8): buckets R2 privados e regra de ciclo de vida.
 - `npm audit` limpo em produção; `allowScripts` revisado.
 - Revisão completa do `security-reviewer` no projeto inteiro, achados corrigidos.
+- Rate limit cobrindo `/api/orders*` inteiro, inclusive `/api/orders/current` (cada token com formato válido custa uma leitura no D1), antes do primeiro deploy público.
+- Em produção, recusar as chaves de teste do Turnstile (`1x…AA`, `2x…AA`, `3x…AA`) como se o segredo faltasse (500 + log).
 **Conceito:** defesa em profundidade. 🔒
 
 ### T19. Observabilidade e funil · P

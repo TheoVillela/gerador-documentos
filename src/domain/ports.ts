@@ -78,6 +78,20 @@ export interface FileStorage {
   delete(key: string): Promise<void>;
 }
 
+/**
+ * Anti-bot (Turnstile). A verificação é SEMPRE no servidor: o navegador só
+ * entrega o token do desafio, e quem decide é a resposta da Cloudflare.
+ * - `ok`: humano provável.
+ * - `rejected`: token inválido, vencido ou já usado.
+ * - `unavailable`: não deu para perguntar (rede, timeout). Quem chama recusa
+ *   o pedido mesmo assim (falha fechada), mas com outro código de erro.
+ */
+export type CaptchaResult = 'ok' | 'rejected' | 'unavailable';
+
+export interface CaptchaVerifier {
+  verify(token: string, remoteIp: string | null): Promise<CaptchaResult>;
+}
+
 export interface EmailMessage {
   to: string;
   subject: string;
