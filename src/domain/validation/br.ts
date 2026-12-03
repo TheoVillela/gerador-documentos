@@ -105,14 +105,15 @@ export function formatIsoDateBr(value: string): string {
 /**
  * Caracteres aceitos em texto livre, em faixas EXPLÍCITAS (allowlist):
  * - ASCII: letras, dígitos, espaço e pontuação comum;
- * - Latin-1 (À a ÿ, sem × e ÷) e Latin Extended-A (Ā a ſ): acentos do português
- *   e de nomes estrangeiros;
+ * - Latin-1 (À a ÿ, sem × e ÷): acentos do português e de nomes estrangeiros;
+ * - do Latin Extended-A, só o que a fonte padrão do PDF (WinAnsi) desenha: Œ œ Š š Ÿ Ž ž;
  * - º ª ° § e tipografia comum: aspas curvas, travessões, marcador (•).
- * Tudo o que entra aqui precisa existir na fonte do PDF (a T06 testa isso).
+ * Tudo o que entra aqui precisa existir na fonte do PDF (Times/Helvetica, codificação
+ * WinAnsi): o teste de cobertura em tests/unit/domain/pdf garante isso.
  * Fora: emoji, outros alfabetos, letras de largura total, ligaduras, caracteres
  * de controle e invisíveis, e marcas combinantes soltas (texto "zalgo").
  */
-const TEXT_CHARS = String.raw`A-Za-z0-9 .,;:!?'"()\[\]\-/\\&%@#$*+=_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0100-\u017F\u00AA\u00BA\u00B0\u00A7\u201C\u201D\u2018\u2019\u2013\u2014\u2022`;
+const TEXT_CHARS = String.raw`A-Za-z0-9 .,;:!?'"()\[\]\-/\\&%@#$*+=_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u00AA\u00BA\u00B0\u00A7\u201C\u201D\u2018\u2019\u2013\u2014\u2022`;
 const SINGLE_LINE_CHAR = new RegExp(`^[${TEXT_CHARS}]$`, 'u');
 const MULTI_LINE_CHAR = new RegExp(`^[${TEXT_CHARS}\\n]$`, 'u');
 

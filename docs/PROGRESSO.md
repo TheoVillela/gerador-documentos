@@ -22,14 +22,18 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] T05. Templates e validadores brasileiros (02/12/2026). `src/domain/validation/br.ts` (CPF, CNPJ alfanumérico, CEP, BRL, data, texto em allowlist explícita com limpeza de texto colado), `fields.ts` (helpers de campo com metadados + schema, `optional`, `schemaFromFields`), `src/domain/templates.ts` (`defineTemplate` monta o schema e expõe só `generate`, que valida antes de desenhar), `src/templates/registry.ts` (registro vazio). 578 testes no total. Revisões: aprovadas com ressalvas, corrigidas. Pendências anotadas no backlog (T06 glifos da fonte, T07 formatadores, T08 formato do erro, T16 campos condicionais). Atenção: a ferramenta de escrita converte `\uXXXX` em caracteres literais; conferir regexes depois de editar.
 
+- [x] T06. Motor de PDF (03/12/2026). `src/domain/pdf`: `PdfBuilder` (título, subtítulo, parágrafo, campo, assinatura, espaço; A4 com quebra de página preguiçosa, título sem ficar órfão, assinatura nunca partida, rodapé com aviso jurídico e "Página X de Y", marca d'água só na prévia, `MAX_PAGES`, datas do `Clock`) e `wrapText` (busca binária por linha). pdf-lib 1.17.1 com fontes padrão (sem fontkit); allowlist de texto reduzida ao WinAnsi, com teste que varre todos os caracteres aceitos contra as fontes. ESLint contém o pdf-lib em `src/domain/pdf`. CPU medida: recibo ~1 a 3 ms, contrato denso ~9 a 13 ms, primeira execução a frio 60 a 80 ms → provavelmente Workers Paid (ver `architecture.md`). O test-engineer achou 2 bugs (assinatura com nome longo partida entre páginas; laço infinito com largura negativa) e o code-reviewer 1 (última página em branco): corrigidos. Decisão pendente: formato da prévia (antes da T09).
+
 ## Próximo passo
-**T06. Motor de PDF** (pdf-lib + fontkit: dependências já aprovadas na arquitetura; confirmar antes de instalar). Ou a **T04** quando a conta Cloudflare existir.
+**T07. Template: recibo** (primeiro documento de ponta a ponta). Ou a **T04** quando a conta Cloudflare existir.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.
 - Preço por documento (testar entre R$ 9,90 e R$ 19,90).
 - Nome do site e domínio.
 - Visual: prototipar as telas antes de codar o front.
+- Formato da prévia: PDF completo com marca d'água (removível), PDF com texto padrão cortado (recomendado) ou HTML. Decidir antes da T09.
+- Plano Workers Paid (US$ 5/mês): os números de CPU da T06 indicam que vai precisar; confirmar no staging.
 - Deploy de produção por tag/release: configurar no CI quando o staging estiver no ar.
 - Conta Cloudflare + token para o deploy de staging (variável `CLOUDFLARE_ACCOUNT_ID` e segredo `CLOUDFLARE_API_TOKEN` no GitHub).
 

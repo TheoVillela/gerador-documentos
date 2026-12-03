@@ -82,14 +82,14 @@
 ### T06. Motor de PDF · M
 **Objetivo:** helpers de `pdf-lib` para escrever documentos A4 bonitos e seguros.
 **Feito quando:**
-- Fonte com suporte completo a português embutida (com subset, para o PDF ficar leve).
+- ~~Fonte TTF embutida~~ → fontes padrão do PDF (Times, WinAnsi), sem fontkit (ver `architecture.md` seção 10).
 - Helpers: título, parágrafo com quebra de linha automática, campos rotulados, assinatura, rodapé com aviso jurídico ("modelo de documento, não substitui orientação jurídica").
 - Marca d'água diagonal repetida em todas as páginas da prévia.
 - Texto do usuário tratado como texto puro (sem quebra de layout com textos longos, quebras de linha ou caracteres estranhos). Texto só via `page.drawText` do pdf-lib (nunca montar o content stream à mão); palavra longa sem espaço é quebrada no meio.
 - Teste que percorre TODOS os caracteres aceitos por `TEXT_CHARS` (`src/domain/validation/br.ts`) e confirma que a fonte embutida tem o glifo de cada um (validador e fonte não podem divergir).
 - **Medição de CPU** gerando um PDF no Worker local; resultado anotado em `architecture.md` (decide se precisamos do Workers Paid).
 - Testes: o PDF gerado abre, tem N páginas, contém os textos esperados; a prévia tem a marca d'água e o final não.
-**Dependências novas:** `pdf-lib` (gera PDF em JS puro, já aprovado na arquitetura), `@pdf-lib/fontkit` (necessário para embutir fonte TTF com acentos).
+**Dependências novas:** `pdf-lib` 1.17.1 (gera PDF em JS puro, já aprovado na arquitetura). O `@pdf-lib/fontkit` não foi necessário.
 **Conceito:** medir antes de otimizar; limites de CPU no serverless. 🔒
 
 ### T07. Template: recibo · P
@@ -100,6 +100,9 @@
 - Teste "snapshot" do texto do recibo gerado com dados fictícios.
 - `formatCpf`/`formatCnpj`/`formatCep` em `br.ts` para o PDF; `cpfOrCnpjField` devolve 11 (CPF) ou 14 (CNPJ) caracteres.
 - Limite relativo de data ("até hoje") via `check` do template, com a data vinda do `Clock` (nunca `Date.now()` escondido no domínio).
+- `PdfBuilder.create({ title: meta.name, createdAt: clock.now(), ... })`: título dos metadados sempre do `meta`, nunca dado da pessoa.
+- Teste de "pior entrada": todos os campos no `maxLength` (inclusive textarea cheio de linhas em branco) gera PDF abaixo de `MAX_PAGES`; se precisar, limitar o número de linhas do textarea no schema.
+- Rótulos de `field()` curtos (rótulo mais largo que a página lança `RangeError`).
 **Conceito:** testes de caracterização (snapshot) com cuidado.
 
 ---
@@ -125,6 +128,9 @@
 **Feito quando:**
 - Só funciona com token válido; cabeçalhos `Content-Type`, `Content-Disposition: inline`, `Cache-Control: no-store`.
 - Prévia nunca é salva no R2 (gerada sob demanda).
+- **Antes:** decidir o formato da prévia (`architecture.md` seção 11: PDF com texto padrão cortado, HTML ou aceitar o risco). A marca d'água num PDF entregue é removível.
+- Rate limit e cache curto na prévia (gerar PDF custa CPU). Log de erro só com `err.name` (a mensagem do pdf-lib pode conter o caractere digitado).
+- `Referrer-Policy: no-referrer` se o token for no path.
 - Testes: token errado → 404; PDF retornado tem marca d'água.
 **Conceito:** cabeçalhos de cache para conteúdo privado. 🔒
 
