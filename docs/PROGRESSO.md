@@ -16,8 +16,10 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] T02. Domínio: pedido, token e interfaces (02/12/2026). `orders.ts` (máquina de estados, `isExpired`, `newDraftOrder`), `token.ts` (32 bytes base64url + SHA-256), `payments/payment.ts` (`chargeConfirmsPayment`), portas em `ports.ts` e `payments/provider.ts`. Status agora vêm do domínio (o schema importa). 123 testes de unidade novos. Code review e security review: aprovados com ressalvas, corrigidas (portas com um método por transição, `PaymentRepository.confirmPayment` atômico, `WebhookRequest.url`, `listExpired` sem dados pessoais). Pontos para tarefas futuras anotados no backlog (T03, T08, T12, T13, T17).
 
+- [x] T03. Adaptadores Cloudflare: D1, R2 e health (02/12/2026). `src/infra/d1` (repositórios com compare-and-set, `confirmPayment` em `batch`), `R2FileStorage`, `systemClock`, composition root em `src/api/deps.ts`, `createApi(build)`, `/api/health` com timeout. Binding R2 `FILES`. 228 testes no total. O test-engineer achou um bug na ordem do batch do `confirmPayment` (webhook repetido mudava o pedido em silêncio): corrigido, com teste de regressão. Revisões: aprovadas com ressalvas, corrigidas (`unknown_payment`/`payment_not_pending`, `erasePersonalData` com compare-and-set no `pdf_key`, health com `head` e log só do nome do erro). Checklist de deploy (bucket privado, ciclo de vida) em `architecture.md` seção 8.
+
 ## Próximo passo
-**T03. Adaptadores Cloudflare: D1, R2 e health.** Implementar as portas da T02 em `src/infra` (ver critérios novos no backlog: compare-and-set via `meta.changes`, `confirmPayment` com `db.batch`). PRs da T01 (#1) e da T02 aguardando merge (a T02 é empilhada na T01).
+**T04. Staging na Cloudflare.** Precisa de ação sua: criar a conta Cloudflare e o token de API (permissões mínimas) e configurar `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN` no GitHub. Alternativa sem conta: seguir para a T05 (templates e validadores) e voltar à T04 depois.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.

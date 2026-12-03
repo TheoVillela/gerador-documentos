@@ -163,7 +163,7 @@
 - `POST /api/webhooks/pix` valida a assinatura (comparação em tempo constante), **consulta o status na API do gateway**, confere o valor com `price_cents` e só então marca `paid`.
 - Idempotente: o mesmo `provider_ref` processado duas vezes não faz nada na segunda (garantido pela restrição UNIQUE + transação).
 - O pagamento é achado pelo `provider_ref` que nós gravamos no checkout (nunca por id de pedido vindo do corpo); libera só se `chargeConfirmsPayment` for `true` e então chama `confirmPayment`.
-- `order_not_payable` (ex.: pedido `expired`): log `error` para estorno manual.
+- `order_not_payable` (ex.: pedido `expired`): log `error` para estorno manual. `unknown_payment` (cobrança paga que não está em `payments`) e `payment_not_pending` (`failed`/`refunded` pago depois): log `error`; decidir aqui se `failed → paid` libera o documento.
 - Responde rápido ao gateway; o trabalho pesado (gerar PDF) vai para `waitUntil`.
 - Logs JSON do evento sem dados pessoais.
 - Testes: assinatura inválida, valor divergente, status não pago na API, webhook duplicado, webhook fora de ordem, sucesso.
@@ -172,7 +172,7 @@
 ### T14. Entrega: PDF final e download · M
 **Objetivo:** após o pagamento, gerar o PDF final e liberar o download.
 **Feito quando:**
-- Ao virar `paid`: gera o PDF sem marca d'água com a `template_version` do pedido, salva no R2 com chave não adivinhável, status `delivered`.
+- Ao virar `paid`: gera o PDF sem marca d'água com a `template_version` do pedido, salva no R2 com chave não adivinhável (`pdf/<uuid aleatório>`, não o id do pedido), status `delivered`.
 - `GET /api/orders/:token/download` só funciona em `delivered`; `Content-Disposition: attachment`; `Cache-Control: no-store`.
 - Se a geração falhar, o pedido fica `paid` e pode ser regerado (rota de retry ou no próximo acesso), sem cobrar de novo.
 - Tela consulta o status a cada poucos segundos e libera "Baixar".
@@ -216,7 +216,8 @@
 **Objetivo:** fechar o perímetro antes do lançamento.
 **Feito quando:**
 - Cabeçalhos em todas as respostas: CSP, `X-Content-Type-Options`, `Referrer-Policy: no-referrer` (protege o token na URL), `frame-ancestors 'none'`.
-- Regra de rate limiting da Cloudflare em `/api/orders` e `/api/orders/*/checkout`.
+- Regra de rate limiting da Cloudflare em `/api/orders`, `/api/orders/*/checkout` e `/api/health` (público e toca D1/R2: risco de custo).
+- Conferir o checklist de deploy de `architecture.md` (seção 8): buckets R2 privados e regra de ciclo de vida.
 - `npm audit` limpo em produção; `allowScripts` revisado.
 - Revisão completa do `security-reviewer` no projeto inteiro, achados corrigidos.
 **Conceito:** defesa em profundidade. 🔒

@@ -20,6 +20,9 @@
       "migrations_dir": "src/db/migrations",
     },
   ],
+  // PDFs finais (privados). Sem acesso público: só o Worker lê e entrega.
+  // Localmente, o `npm run dev` simula o bucket em .wrangler/.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "gerador-documentos-files" }],
   "env": {
     "staging": {
       "name": "gerador-documentos-staging",
@@ -31,6 +34,7 @@
           "migrations_dir": "src/db/migrations",
         },
       ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "gerador-documentos-files-staging" }],
     },
   },
 }

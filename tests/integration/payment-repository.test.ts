@@ -1,0 +1,218 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { orders, payments } from '../../src/db/schema';
+import type { OrderStatus } from '../../src/domain/orders';
+import { createDb, type Db } from '../../src/infra/d1/db';
+import { D1OrderRepository } from '../../src/infra/d1/order-repository';
+import { D1PaymentRepository } from '../../src/infra/d1/payment-repository';
+import { createTestPlatform } from './helpers/d1';
+import { AGORA, pagamentoFicticio, pedidoFicticio } from './helpers/fixtures';
+
+const PAGO_EM = new Date('2026-12-02T12:05:30.123Z');
+
+describe('D1PaymentRepository (D1 real, em memória)', () => {
+  let platform: Awaited<ReturnType<typeof createTestPlatform>>;
+  let db: Db;
+  let ordersRepo: D1OrderRepository;
+  let repo: D1PaymentRepository;
+
+  beforeAll(async () => {
+    platform = await createTestPlatform();
+    db = createDb(platform.db);
+    ordersRepo = new D1OrderRepository(db);
+    repo = new D1PaymentRepository(db);
+  });
+
+  afterAll(async () => {
+    await platform?.dispose();
+  });
+
+  beforeEach(async () => {
+    await db.delete(payments);
+    await db.delete(orders);
+  });
+
+  /** Pedido num status qualquer + pagamento `pending` ligado a ele. */
+  async function pedidoComPagamento(status: OrderStatus = 'awaiting_payment') {
+    const pedido = await pedidoFicticio({ status });
+    await ordersRepo.create(pedido);
+    const pagamento = pagamentoFicticio(pedido.id);
+    await repo.create(pagamento);
+    return { pedido, pagamento };
+  }
+
+  const statusDoPedido = async (id: string) => (await ordersRepo.findById(id))?.status;
+  const pagamentoPorRef = (ref: string) => repo.findByProviderRef(ref);
+
+  describe('create e findByProviderRef', () => {
+    it('devolve o pagamento gravado com todos os campos', async () => {
+      const { pagamento } = await pedidoComPagamento();
+
+      expect(await repo.findByProviderRef(pagamento.providerRef)).toEqual(pagamento);
+    });
+
+    it('preserva paidAt preenchido na ida e volta', async () => {
+      const pedido = await pedidoFicticio({ status: 'paid' });
+      await ordersRepo.create(pedido);
+      const pagamento = pagamentoFicticio(pedido.id, { status: 'paid', paidAt: PAGO_EM });
+      await repo.create(pagamento);
+
+      expect(await repo.findByProviderRef(pagamento.providerRef)).toEqual(pagamento);
+    });
+
+    it('providerRef inexistente devolve null', async () => {
+      await pedidoComPagamento();
+
+      expect(await repo.findByProviderRef('pix-nao-existe')).toBeNull();
+    });
+  });
+
+  describe('confirmPayment', () => {
+    it("pedido aguardando pagamento: devolve 'confirmed'", async () => {
+      const { pagamento } = await pedidoComPagamento('awaiting_payment');
+
+      expect(await repo.confirmPayment(pagamento.providerRef, PAGO_EM)).toBe('confirmed');
+    });
+
+    it('confirmado: o pagamento vai para paid com o paidAt informado', async () => {
+      const { pagamento } = await pedidoComPagamento('awaiting_payment');
+
+      await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+      const lido = await pagamentoPorRef(pagamento.providerRef);
+      expect(lido?.status).toBe('paid');
+      expect(lido?.paidAt).toEqual(PAGO_EM);
+    });
+
+    it('confirmado: o pedido vai para paid', async () => {
+      const { pedido, pagamento } = await pedidoComPagamento('awaiting_payment');
+
+      await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+      expect(await statusDoPedido(pedido.id)).toBe('paid');
+    });
+
+    it("webhook repetido (mesmo providerRef): a segunda chamada devolve 'already_processed'", async () => {
+      const { pagamento } = await pedidoComPagamento('awaiting_payment');
+      await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+      const resultado = await repo.confirmPayment(pagamento.providerRef, AGORA);
+
+      expect(resultado).toBe('already_processed');
+    });
+
+    it('webhook repetido não sobrescreve o paidAt da primeira confirmação', async () => {
+      const { pagamento } = await pedidoComPagamento('awaiting_payment');
+      await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+      await repo.confirmPayment(pagamento.providerRef, new Date('2026-12-03T00:00:00.000Z'));
+
+      expect((await pagamentoPorRef(pagamento.providerRef))?.paidAt).toEqual(PAGO_EM);
+    });
+
+    it('webhook repetido depois da entrega não volta o pedido para paid', async () => {
+      const { pedido, pagamento } = await pedidoComPagamento('awaiting_payment');
+      await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+      await ordersRepo.markDelivered(pedido.id, 'pdf/abc.pdf');
+
+      const resultado = await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+      expect(resultado).toBe('already_processed');
+      expect(await statusDoPedido(pedido.id)).toBe('delivered');
+    });
+
+    it("providerRef desconhecido devolve 'unknown_payment' e não altera nada", async () => {
+      const { pedido, pagamento } = await pedidoComPagamento('awaiting_payment');
+
+      const resultado = await repo.confirmPayment('pix-desconhecido', PAGO_EM);
+
+      expect(resultado).toBe('unknown_payment');
+      expect(await statusDoPedido(pedido.id)).toBe('awaiting_payment');
+      expect(await pagamentoPorRef(pagamento.providerRef)).toEqual(pagamento);
+    });
+
+    it.each(['failed', 'refunded'] as const)(
+      "pagamento %s: devolve 'payment_not_pending' e não muda pagamento nem pedido",
+      async (statusPagamento) => {
+        const pedido = await pedidoFicticio({ status: 'awaiting_payment' });
+        await ordersRepo.create(pedido);
+        const pagamento = pagamentoFicticio(pedido.id, { status: statusPagamento });
+        await repo.create(pagamento);
+
+        const resultado = await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+        expect(resultado).toBe('payment_not_pending');
+        expect(await pagamentoPorRef(pagamento.providerRef)).toEqual(pagamento);
+        expect(await statusDoPedido(pedido.id)).toBe('awaiting_payment');
+      },
+    );
+
+    it.each<OrderStatus>(['draft', 'expired'])(
+      "pedido em %s: devolve 'order_not_payable'",
+      async (status) => {
+        const { pagamento } = await pedidoComPagamento(status);
+
+        expect(await repo.confirmPayment(pagamento.providerRef, PAGO_EM)).toBe('order_not_payable');
+      },
+    );
+
+    it.each<OrderStatus>(['draft', 'expired'])(
+      'pedido em %s: o pagamento fica paid (o dinheiro entrou) e o pedido não muda',
+      async (status) => {
+        const { pedido, pagamento } = await pedidoComPagamento(status);
+
+        await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+        const lido = await pagamentoPorRef(pagamento.providerRef);
+        expect(lido?.status).toBe('paid');
+        expect(lido?.paidAt).toEqual(PAGO_EM);
+        expect(await statusDoPedido(pedido.id)).toBe(status);
+      },
+    );
+
+    it('confirmar o pagamento de um pedido não mexe em outro pedido nem em outro pagamento', async () => {
+      const a = await pedidoComPagamento('awaiting_payment');
+      const b = await pedidoComPagamento('awaiting_payment');
+
+      await repo.confirmPayment(a.pagamento.providerRef, PAGO_EM);
+
+      expect(await statusDoPedido(b.pedido.id)).toBe('awaiting_payment');
+      expect(await pagamentoPorRef(b.pagamento.providerRef)).toEqual(b.pagamento);
+    });
+
+    it('com outro pagamento já pago no banco, um pedido diferente ainda é confirmado normalmente', async () => {
+      const a = await pedidoComPagamento('awaiting_payment');
+      const b = await pedidoComPagamento('awaiting_payment');
+      await repo.confirmPayment(a.pagamento.providerRef, PAGO_EM);
+
+      const resultado = await repo.confirmPayment(b.pagamento.providerRef, PAGO_EM);
+
+      expect(resultado).toBe('confirmed');
+      expect(await statusDoPedido(b.pedido.id)).toBe('paid');
+    });
+
+    it("duas confirmações concorrentes do mesmo providerRef: uma 'confirmed' e uma 'already_processed'", async () => {
+      const { pedido, pagamento } = await pedidoComPagamento('awaiting_payment');
+
+      const resultados = await Promise.all([
+        repo.confirmPayment(pagamento.providerRef, PAGO_EM),
+        repo.confirmPayment(pagamento.providerRef, PAGO_EM),
+      ]);
+
+      expect(resultados.sort()).toEqual(['already_processed', 'confirmed']);
+      expect(await statusDoPedido(pedido.id)).toBe('paid');
+    });
+
+    // Regressão (achado na T03): o pedido virou awaiting_payment depois de um
+    // 'order_not_payable'; um webhook repetido não pode mudar o pedido em silêncio.
+    it("webhook repetido que devolve 'already_processed' não muda o status do pedido", async () => {
+      const { pedido, pagamento } = await pedidoComPagamento('draft');
+      await repo.confirmPayment(pagamento.providerRef, PAGO_EM); // order_not_payable
+      await ordersRepo.markAwaitingPayment(pedido.id);
+
+      const resultado = await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+      expect(resultado).toBe('already_processed');
+      expect(await statusDoPedido(pedido.id)).toBe('awaiting_payment');
+    });
+  });
+});

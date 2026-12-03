@@ -37,24 +37,34 @@ export interface OrderRepository {
    * Apaga `formData`, `email` e `pdfKey` e marca `expired` (LGPD).
    * Ordem no cron: primeiro `FileStorage.delete(pdfKey)`, e só depois do sucesso
    * este método. Na ordem inversa, uma falha deixaria um PDF órfão no storage.
+   * Compare-and-set em `expectedPdfKey` (o valor lido no `listExpired`): devolve
+   * `false` se o PDF mudou nesse meio-tempo (ex.: entrega gravou um PDF); o próximo
+   * cron pega o pedido de novo, e nenhum PDF fica sem referência.
    */
-  erasePersonalData(id: string): Promise<void>;
+  erasePersonalData(id: string, expectedPdfKey: string | null): Promise<boolean>;
 }
 
 export type ConfirmPaymentResult =
-  /** Pagamento `pending → paid` e pedido `awaiting_payment → paid`, juntos. */
+  /** Pagamento `pending → paid` e pedido `awaiting_payment → paid`, na mesma transação. */
   | 'confirmed'
   /** O pagamento já estava `paid`: webhook repetido, nada a fazer. */
   | 'already_processed'
   /** O pedido não está em `awaiting_payment` (ex.: `expired`): alerta e estorno manual. */
-  | 'order_not_payable';
+  | 'order_not_payable'
+  /** Não existe pagamento com este `providerRef`: alerta (o dinheiro pode ter entrado). */
+  | 'unknown_payment'
+  /** O pagamento está `failed` ou `refunded`: alerta; o caso de uso decide (tarefa do webhook). */
+  | 'payment_not_pending';
 
 export interface PaymentRepository {
   create(payment: Payment): Promise<void>;
   findByProviderRef(providerRef: string): Promise<Payment | null>;
   /**
-   * Operação atômica (no D1, `batch`): confirma o pagamento e o pedido juntos,
-   * ou nenhum dos dois. Idempotente por `providerRef`.
+   * Operação atômica (no D1, `batch`), idempotente por `providerRef`:
+   * - o pagamento vai de `pending` para `paid` (o dinheiro entrou; o registro reflete isso);
+   * - o pedido vai de `awaiting_payment` para `paid` na mesma transação, se puder.
+   * Se o pedido não puder (ex.: `expired`), o pagamento fica `paid` e o resultado é
+   * `order_not_payable`: o caso de uso loga erro para estorno manual.
    * Só chame depois de `chargeConfirmsPayment(...)` ser `true`.
    */
   confirmPayment(providerRef: string, paidAt: Date): Promise<ConfirmPaymentResult>;

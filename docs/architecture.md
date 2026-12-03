@@ -181,7 +181,11 @@ Hono e Astro rodam em Node, Bun, Vercel ou VPS. O R2 é compatível com a API do
 ## 8. Observabilidade
 
 - **Logs estruturados em JSON** (`level`, `event`, `order_id`, `duration_ms`), **sem dados pessoais**. Lidos no painel *Workers Logs* da Cloudflare (`observability.enabled` no `wrangler.jsonc`).
-- **`GET /api/health`**: verifica o D1 e o R2 e responde `200`. Um monitor externo gratuito (ex.: UptimeRobot) chama a cada 5 min e te avisa se cair.
+- **`GET /api/health`**: verifica o D1 (`SELECT 1`) e o R2 (`head`, operação barata) com timeout de 3 s cada, e responde `200` ou `503 { failed: [...] }`, sem detalhes do erro. Um monitor externo gratuito (ex.: UptimeRobot) chama a cada 5 min e te avisa se cair. Por ser público e tocar D1/R2, entra na regra de rate limiting (T18).
+
+### Checklist de deploy (conferir no painel, pois não está no repositório)
+- Buckets R2 (produção e staging): **Public access r2.dev desligado, nenhum Custom Domain, sem CORS**. O PDF só sai pelo Worker, com token.
+- Regra de ciclo de vida nos buckets R2: apagar objetos com mais de 31 dias (rede de segurança da limpeza LGPD).
 - **Métricas de negócio** numa consulta SQL simples: pedidos criados, pagos e entregues por dia (é o seu funil de conversão).
 - **Alertas** (v1.1): e-mail quando um pagamento confirmado não gerar PDF em 5 min (o pior erro possível: a pessoa pagou e não recebeu).
 
