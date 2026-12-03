@@ -18,8 +18,12 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] T03. Adaptadores Cloudflare: D1, R2 e health (02/12/2026). `src/infra/d1` (repositórios com compare-and-set, `confirmPayment` em `batch`), `R2FileStorage`, `systemClock`, composition root em `src/api/deps.ts`, `createApi(build)`, `/api/health` com timeout. Binding R2 `FILES`. 228 testes no total. O test-engineer achou um bug na ordem do batch do `confirmPayment` (webhook repetido mudava o pedido em silêncio): corrigido, com teste de regressão. Revisões: aprovadas com ressalvas, corrigidas (`unknown_payment`/`payment_not_pending`, `erasePersonalData` com compare-and-set no `pdf_key`, health com `head` e log só do nome do erro). Checklist de deploy (bucket privado, ciclo de vida) em `architecture.md` seção 8.
 
+- [ ] T04. Staging na Cloudflare: **pulada por enquanto** (precisa da conta Cloudflare e do token; ação do Theo).
+
+- [x] T05. Templates e validadores brasileiros (02/12/2026). `src/domain/validation/br.ts` (CPF, CNPJ alfanumérico, CEP, BRL, data, texto em allowlist explícita com limpeza de texto colado), `fields.ts` (helpers de campo com metadados + schema, `optional`, `schemaFromFields`), `src/domain/templates.ts` (`defineTemplate` monta o schema e expõe só `generate`, que valida antes de desenhar), `src/templates/registry.ts` (registro vazio). 578 testes no total. Revisões: aprovadas com ressalvas, corrigidas. Pendências anotadas no backlog (T06 glifos da fonte, T07 formatadores, T08 formato do erro, T16 campos condicionais). Atenção: a ferramenta de escrita converte `\uXXXX` em caracteres literais; conferir regexes depois de editar.
+
 ## Próximo passo
-**T04. Staging na Cloudflare.** Precisa de ação sua: criar a conta Cloudflare e o token de API (permissões mínimas) e configurar `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN` no GitHub. Alternativa sem conta: seguir para a T05 (templates e validadores) e voltar à T04 depois.
+**T06. Motor de PDF** (pdf-lib + fontkit: dependências já aprovadas na arquitetura; confirmar antes de instalar). Ou a **T04** quando a conta Cloudflare existir.
 
 ## Em aberto
 - Gateway Pix (Mercado Pago ou Asaas): decidir na tarefa de pagamento.
