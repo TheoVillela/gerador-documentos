@@ -91,6 +91,11 @@ async function providerError(promise: Promise<unknown>): Promise<PaymentProvider
   return err as PaymentProviderError;
 }
 
+// Spies de console (e outros) nunca vazam de um teste para o outro.
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('MercadoPagoProvider.createPixCharge: requisição', () => {
   it('faz POST em /v1/orders com o corpo da Orders API', async () => {
     const fetchSpy = fakeFetch(() => json(orderCreated(), 201));
@@ -448,16 +453,15 @@ describe('mapStatus (conservador)', () => {
   });
 });
 
-describe('verifyWebhook (até a #13)', () => {
-  it('recusa tudo (falha fechada)', async () => {
-    // Pela porta: é assim que o caso de uso do webhook (#13) vai chamar.
+describe('verifyWebhook sem segredo', () => {
+  it('recusa tudo (falha fechada); a assinatura é testada em mercadopago-webhook.test.ts', async () => {
     const port: PaymentProvider = provider(fakeFetch(() => json({})));
     const result = await port.verifyWebhook({
       url: 'https://docgen.test/api/webhooks/mercadopago?data.id=ORD1',
       headers: { 'x-signature': 'ts=1,v1=abc' },
       rawBody: '{}',
     });
-    expect(result).toBeNull();
+    expect(result).toEqual({ ok: false, reason: 'secret_missing' });
   });
 });
 
@@ -798,7 +802,6 @@ describe('MercadoPagoProvider: o Access Token nunca vaza', () => {
     expect(err).not.toHaveProperty('cause');
     // O adaptador não loga nada: quem loga é a rota, só com o código.
     for (const spy of logs) expect(spy).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
   });
 
   it('o token vai só no header Authorization, nunca na URL nem no corpo', async () => {

@@ -8,8 +8,9 @@
 # Credenciais de teste); o de produção nunca entra no .dev.vars. Sem ele, o checkout
 # responde 500 (as outras rotas funcionam).
 MERCADOPAGO_ACCESS_TOKEN=
-# Webhook (assinatura x-signature) — tarefa do webhook
-# MERCADOPAGO_WEBHOOK_SECRET=
+# Webhook do Mercado Pago: assinatura secreta (Suas integrações → Webhooks → assinatura
+# secreta) da aplicação de TESTE. Sem ela, todo webhook é recusado (401); o resto funciona.
+MERCADOPAGO_WEBHOOK_SECRET=
 #
 # E-mail — tarefa de entrega
 # RESEND_API_KEY=

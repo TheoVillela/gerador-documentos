@@ -85,6 +85,23 @@ export class InMemoryOrderRepository implements OrderRepository {
     return true;
   }
 
+  /**
+   * Para o `InMemoryPaymentRepository.confirmPayment`: `awaiting_payment → paid` só se o
+   * preço bater com o valor do pagamento, síncrono (como a transação do D1).
+   */
+  markPaidIfAwaiting(
+    id: string,
+    amountCents: number,
+  ): 'confirmed' | 'order_not_payable' | 'price_mismatch' {
+    const row = this.rows.get(id);
+    if (row?.status === 'awaiting_payment' && row.priceCents !== amountCents) {
+      return 'price_mismatch';
+    }
+    return this.compareAndSet(id, 'awaiting_payment', { status: 'paid' })
+      ? 'confirmed'
+      : 'order_not_payable';
+  }
+
   /** Para os testes: todos os pedidos gravados (cópias). */
   all(): Order[] {
     return [...this.rows.values()].map((o) => structuredClone(o));

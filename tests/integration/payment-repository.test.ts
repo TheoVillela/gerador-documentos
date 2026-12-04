@@ -208,6 +208,53 @@ describe('D1PaymentRepository (D1 real, em memória)', () => {
       expect(await statusDoPedido(pedido.id)).toBe('delivered');
     });
 
+    describe('preço do pedido diferente do valor do pagamento (defesa em profundidade)', () => {
+      async function pedidoComPrecoDivergente(status: OrderStatus = 'awaiting_payment') {
+        const pedido = await pedidoFicticio({ status, priceCents: 1990 });
+        await ordersRepo.create(pedido);
+        const pagamento = pagamentoFicticio(pedido.id, { amountCents: 1490 });
+        await repo.create(pagamento);
+        return { pedido, pagamento };
+      }
+
+      it("devolve 'price_mismatch' e NÃO libera o pedido", async () => {
+        const { pedido, pagamento } = await pedidoComPrecoDivergente();
+
+        expect(await repo.confirmPayment(pagamento.providerRef, PAGO_EM)).toBe('price_mismatch');
+        expect(await statusDoPedido(pedido.id)).toBe('awaiting_payment');
+      });
+
+      it('o pagamento vai para paid mesmo assim (o dinheiro entrou: estorno manual)', async () => {
+        const { pagamento } = await pedidoComPrecoDivergente();
+
+        await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+        expect((await pagamentoPorRef(pagamento.providerRef))?.status).toBe('paid');
+      });
+
+      it("repetido depois: 'already_processed', pedido continua sem liberar", async () => {
+        const { pedido, pagamento } = await pedidoComPrecoDivergente();
+        await repo.confirmPayment(pagamento.providerRef, PAGO_EM);
+
+        expect(await repo.confirmPayment(pagamento.providerRef, PAGO_EM)).toBe('already_processed');
+        expect(await statusDoPedido(pedido.id)).toBe('awaiting_payment');
+      });
+
+      it("pedido expired com preço divergente: 'order_not_payable' (o status manda)", async () => {
+        const { pagamento } = await pedidoComPrecoDivergente('expired');
+
+        expect(await repo.confirmPayment(pagamento.providerRef, PAGO_EM)).toBe('order_not_payable');
+      });
+
+      it('não afeta outro pedido com preço igual', async () => {
+        await pedidoComPrecoDivergente();
+        const { pedido, pagamento } = await pedidoComPagamento('awaiting_payment');
+
+        expect(await repo.confirmPayment(pagamento.providerRef, PAGO_EM)).toBe('confirmed');
+        expect(await statusDoPedido(pedido.id)).toBe('paid');
+      });
+    });
+
     it("providerRef desconhecido devolve 'unknown_payment' e não altera nada", async () => {
       const { pedido, pagamento } = await pedidoComPagamento('awaiting_payment');
 

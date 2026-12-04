@@ -16,7 +16,10 @@ import {
   type CreatePixChargeInput,
   type PaymentProvider,
   type PixCharge,
+  type WebhookRequest,
+  type WebhookVerification,
 } from '../../domain/payments/provider';
+import { ORDER_ID_PATTERN, verifyMercadoPagoSignature } from './mercadopago-webhook';
 
 const API_BASE = 'https://api.mercadopago.com';
 
@@ -24,17 +27,23 @@ const API_BASE = 'https://api.mercadopago.com';
 const MAX_COPY_PASTE_LENGTH = 1024;
 /** O PNG do QR tem poucos KB em base64; o teto evita guardar e mandar ao navegador um lixo enorme. */
 const MAX_QR_BASE64_LENGTH = 100_000;
-/** Id da order (ex.: `ORD01J...`): só letras, dígitos, `-` e `_`. Vai na URL do `GET`. */
-const ORDER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
 export interface MercadoPagoOptions {
   /** `MERCADOPAGO_ACCESS_TOKEN` (de teste no sandbox, de produção em produção). */
   accessToken: string;
+  /**
+   * `MERCADOPAGO_WEBHOOK_SECRET`: assinatura secreta da aplicação (Suas integrações →
+   * Webhooks). Sem ela, todo webhook é recusado.
+   */
+  webhookSecret?: string;
   timeoutMs?: number;
   /** Injetável para teste; no Worker é o `fetch` global. */
   fetch?: typeof fetch;
-  /** Injetável para teste: base do vencimento quando o gateway não devolve a data. */
+  /**
+   * Injetável para teste: base do vencimento quando o gateway não devolve a data e
+   * relógio da janela do `ts` da assinatura do webhook.
+   */
   now?: () => Date;
 }
 
@@ -90,11 +99,13 @@ export class MercadoPagoProvider implements PaymentProvider {
   }
 
   /**
-   * Webhook é a issue #13 (assinatura `x-signature` com HMAC). Até lá, nenhum webhook é
-   * autêntico: falha fechada, nada é confirmado por esta porta.
+   * Assinatura `x-signature` (HMAC-SHA256, ver `mercadopago-webhook.ts`). Devolve o
+   * `data.id` assinado. Só autentica o aviso: quem confirma o pagamento é o caso de uso,
+   * consultando `getCharge`. Sem o segredo (erro de deploy), recusa tudo com
+   * `secret_missing`, que a rota loga; as outras rotas seguem funcionando.
    */
-  async verifyWebhook(): Promise<{ providerRef: string } | null> {
-    return null;
+  async verifyWebhook(request: WebhookRequest): Promise<WebhookVerification> {
+    return verifyMercadoPagoSignature(request, this.options.webhookSecret ?? '', this.now());
   }
 
   private async request(
@@ -270,6 +281,7 @@ function parseChargeStatus(json: unknown): ChargeStatus {
   const id = order?.id;
   if (typeof id !== 'string' || !payment) throw new PaymentProviderError('invalid_response');
 
+  // CONFERIR NO SANDBOX (checklist do deploy em produção): se `paid_amount` vem na order paga.
   // Valor: o pago de fato (`paid_amount`), se vier; senão o do pagamento. O total da order,
   // quando vier, tem de bater com o do pagamento (senão não sabemos qual vale).
   const amount = decimalToCents(payment.amount);

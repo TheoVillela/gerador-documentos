@@ -10,6 +10,14 @@ export interface LogFields {
   /** Nome do evento, em `area.acao` (ex.: `order.created`). */
   event: string;
   order_id?: string;
+  payment_id?: string;
+  /**
+   * Id da cobrança no gateway (ex.: order do Mercado Pago). Não é dado pessoal nem segredo:
+   * serve para achar a cobrança no painel do gateway (estorno manual).
+   */
+  provider_ref?: string;
+  /** Tópico de webhook ignorado: só nomes no formato `[a-z_.]`, senão `invalid`. */
+  topic?: string;
   template_id?: string;
   template_version?: number;
   status?: string;

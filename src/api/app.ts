@@ -4,6 +4,7 @@ import type { AppEnv } from './app-env';
 import { buildDeps, type BuildDeps } from './deps';
 import { errorName, log } from '../infra/log';
 import { ordersRoutes } from './orders';
+import { webhooksRoutes } from './webhooks';
 
 export interface ApiOptions {
   /** Cada checagem do health falha se demorar mais que isto (o monitor vê 503, não timeout). */
@@ -68,6 +69,7 @@ export function createApi(build: BuildDeps = buildDeps, options: ApiOptions = DE
   });
 
   api.route('/orders', ordersRoutes);
+  api.route('/webhooks', webhooksRoutes);
 
   api.notFound((c) => c.json({ error: 'not_found' }, 404));
 

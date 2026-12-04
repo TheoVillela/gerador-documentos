@@ -71,6 +71,18 @@ export interface WebhookRequest {
   rawBody: string;
 }
 
+/**
+ * Por que um webhook foi recusado (vai para o log; nunca os valores recebidos).
+ * - `bad_format`: falta `data.id`, `ts` ou `v1`, ou algum está fora do formato;
+ * - `stale_ts`: `ts` fora da janela de tolerância do relógio;
+ * - `bad_hmac`: a assinatura não confere;
+ * - `secret_missing`: o segredo não está configurado (erro de deploy; recusa tudo).
+ */
+export type WebhookRejectReason = 'bad_format' | 'stale_ts' | 'bad_hmac' | 'secret_missing';
+
+export type WebhookVerification =
+  { ok: true; providerRef: string } | { ok: false; reason: WebhookRejectReason };
+
 export interface PaymentProvider {
   readonly name: PaymentProviderName;
   createPixCharge(input: CreatePixChargeInput): Promise<PixCharge>;
@@ -78,12 +90,12 @@ export interface PaymentProvider {
   getCharge(providerRef: string): Promise<ChargeStatus>;
   /**
    * Confere a autenticidade do webhook (assinatura HMAC ou token do gateway).
-   * - Toda comparação de segredo/assinatura é em tempo constante
-   *   (`crypto.subtle.timingSafeEqual`), nunca `===`.
-   * - Devolve o `providerRef` citado, ou `null` se não for autêntico.
+   * - Toda comparação de segredo/assinatura é em tempo constante (`crypto.subtle.verify`
+   *   do HMAC ou `crypto.subtle.timingSafeEqual`), nunca `===`.
+   * - Devolve o `providerRef` citado, ou o motivo da recusa se não for autêntico.
    * - Não confirma pagamento: o caso de uso busca o pagamento pelo `providerRef`
    *   que NÓS gravamos, chama `getCharge` e aplica `chargeConfirmsPayment`.
    *   Nunca use ids de pedido vindos do corpo do webhook.
    */
-  verifyWebhook(request: WebhookRequest): Promise<{ providerRef: string } | null>;
+  verifyWebhook(request: WebhookRequest): Promise<WebhookVerification>;
 }
