@@ -7,6 +7,7 @@ import type {
   OrderRepository,
   PaymentRepository,
 } from '../../src/domain/ports';
+import type { PaymentProvider } from '../../src/domain/payments/provider';
 import type { TemplateCatalog } from '../../src/domain/templates';
 
 /** Deps falsas: só os healthChecks importam aqui; o resto nunca é chamado. */
@@ -14,6 +15,7 @@ function fakeDeps(healthChecks: Record<string, HealthCheck>): Deps {
   return {
     orders: {} as OrderRepository,
     payments: {} as PaymentRepository,
+    paymentProvider: {} as PaymentProvider,
     files: {} as FileStorage,
     clock: { now: () => new Date('2026-12-02T12:00:00.000Z') },
     captcha: {} as CaptchaVerifier,

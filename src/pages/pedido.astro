@@ -1,8 +1,10 @@
 ---
 /**
- * Prévia do pedido. Estática: o conteúdo vem da API, com o token lido do
- * fragmento (`/pedido#<token>`) por um script do próprio site (sem terceiros).
+ * Prévia, pagamento com Pix e confirmação do pedido. Estática: o conteúdo vem da API,
+ * com o token lido do fragmento (`/pedido#<token>`) por um script do próprio site.
+ * O único script de fora é o Turnstile (Cloudflare), carregado só na etapa de pagamento.
  */
+import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
 import Base from '../layouts/Base.astro';
 import { templates } from '../templates';
 
@@ -19,10 +21,15 @@ const directory = JSON.stringify(
 <Base
   title="Prévia do seu documento | DocGen"
   description="Confira a prévia do seu documento antes de pagar."
-  csp="preview"
+  csp="order"
   noindex
 >
-  <div class="container container--narrow order" id="pedido" data-templates={directory}>
+  <div
+    class="container container--narrow order"
+    id="pedido"
+    data-templates={directory}
+    data-turnstile-site-key={PUBLIC_TURNSTILE_SITE_KEY}
+  >
     <section data-el="loading" aria-live="polite">
       <p class="muted">Carregando seu pedido...</p>
     </section>
@@ -70,8 +77,8 @@ const directory = JSON.stringify(
         <p class="order__price" data-el="price"></p>
       </div>
 
-      <button type="button" class="button button--block" disabled>
-        Pagamento em breve
+      <button type="button" class="button button--block" data-el="pay">
+        Pagar com Pix
       </button>
       <a class="button button--secondary button--block" data-el="fix" href="/">
         Corrigir dados
@@ -79,6 +86,145 @@ const directory = JSON.stringify(
       <p class="muted small order__note">
         A marca d'água e os trechos bloqueados somem no documento final.
       </p>
+    </section>
+
+    <section data-el="checkout" hidden>
+      <button type="button" class="order__back" data-el="checkout-back">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M15 18 9 12l6-6"></path>
+        </svg>
+        Voltar para a prévia
+      </button>
+      <div>
+        <p class="eyebrow">Pagamento</p>
+        <h1 tabindex="-1">
+          Pague com Pix e <span class="accent">pronto.</span>
+        </h1>
+      </div>
+      <form class="order__form" data-el="checkout-form" novalidate>
+        <div class="order__field">
+          <label for="checkout-email">E-mail para receber o link</label>
+          <input
+            id="checkout-email"
+            data-el="email"
+            type="email"
+            name="email"
+            inputmode="email"
+            autocomplete="email"
+            autocapitalize="off"
+            spellcheck="false"
+            maxlength="254"
+            required
+            placeholder="voce@email.com"
+            aria-describedby="checkout-email-help checkout-email-error"
+          />
+          <span id="checkout-email-help" class="muted small">
+            Só para mandar o link do PDF. Nada de propaganda.
+          </span>
+          <span id="checkout-email-error" class="order__error" data-el="email-error"></span>
+        </div>
+        <div class="order__captcha" data-el="captcha"></div>
+        <p class="order__error" data-el="captcha-error" aria-live="polite"></p>
+        <button type="submit" class="button button--block" data-el="checkout-submit">
+          Gerar Pix
+        </button>
+        <p class="order__error" data-el="checkout-error" role="alert"></p>
+        <p class="muted small">
+          O e-mail também vai para o Mercado Pago, que processa o pagamento. Veja a{' '}
+          <a href="/privacidade">política de privacidade</a>.
+        </p>
+      </form>
+    </section>
+
+    <section data-el="pix" hidden>
+      <div>
+        <p class="eyebrow">Pagamento</p>
+        <h1 tabindex="-1">
+          Pague com Pix e <span class="accent">pronto.</span>
+        </h1>
+      </div>
+      <section class="card order__pix" aria-label="Cobrança Pix">
+        <div class="order__pix-summary">
+          <span class="muted" data-el="pix-doc-name"></span>
+          <strong class="order__price" data-el="pix-price"></strong>
+        </div>
+        <div class="order__pix-code" data-el="pix-code-block">
+          <img
+            class="order__qr"
+            data-el="pix-qr"
+            alt="QR Code do Pix"
+            width="196"
+            height="196"
+            hidden
+          />
+          <p class="muted small">
+            Abra o app do banco, escolha Pix e leia o QR Code. Ou copie o código:
+          </p>
+          <div class="order__copy">
+            <input
+              type="text"
+              readonly
+              data-el="pix-code"
+              aria-label="Pix copia e cola"
+              spellcheck="false"
+            />
+            <button type="button" class="button order__copy-button" data-el="pix-copy">
+              Copiar
+            </button>
+          </div>
+          <p class="muted small" data-el="pix-copy-status" aria-live="polite"></p>
+        </div>
+      </section>
+      <div class="order__status" role="status">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M21 12a9 9 0 1 1-3-6.7"></path>
+          <path d="M21 4v5h-5"></path>
+        </svg>
+        <div>
+          <p class="order__status-title" data-el="pix-status-title"></p>
+          <p class="small" data-el="pix-status-text"></p>
+        </div>
+      </div>
+      <button type="button" class="button button--block" data-el="pix-new" hidden>
+        Gerar novo Pix
+      </button>
+      <button
+        type="button"
+        class="button button--secondary button--block"
+        data-el="pix-check"
+        hidden
+      >
+        Verificar pagamento
+      </button>
+    </section>
+
+    <section data-el="paid" hidden>
+      <p class="eyebrow">Pagamento</p>
+      <h1 tabindex="-1">
+        Pagamento <span class="accent">confirmado.</span>
+      </h1>
+      <div class="order__status">
+        <p>Recebemos o seu Pix. Estamos preparando o seu documento.</p>
+      </div>
     </section>
   </div>
 </Base>
@@ -173,5 +319,152 @@ const directory = JSON.stringify(
 
   .order__note {
     text-align: center;
+  }
+
+  .order__back {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 10px 0 4px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .order__form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .order__field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .order__field label {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .order__field input,
+  .order__copy input {
+    min-height: 46px;
+    padding: 0 14px;
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-sm);
+    background: #fff;
+    font: inherit;
+    color: var(--text);
+  }
+
+  .order__field input[aria-invalid='true'] {
+    border-color: var(--error);
+  }
+
+  .order__error {
+    color: var(--error);
+    font-size: 13px;
+  }
+
+  .order__error:empty {
+    display: none;
+  }
+
+  .order__captcha:empty {
+    display: none;
+  }
+
+  .order__pix {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px;
+    border-radius: 18px;
+  }
+
+  .order__pix-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .order__pix-code {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .order__pix-code[hidden],
+  .order__qr[hidden] {
+    display: none;
+  }
+
+  .order__pix-code p {
+    text-align: center;
+  }
+
+  .order__qr {
+    width: 196px;
+    height: 196px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: #fff;
+    image-rendering: pixelated;
+  }
+
+  .order__copy {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .order__copy input {
+    flex: 1;
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 13px;
+    color: #3d4c47;
+    background: #f3f5f2;
+  }
+
+  .order__copy-button {
+    min-height: 46px;
+    padding: 0 16px;
+    border-radius: var(--radius-sm);
+  }
+
+  .order__status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--mint);
+    color: var(--primary);
+  }
+
+  .order__status svg {
+    flex-shrink: 0;
+  }
+
+  .order__status-title {
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  .order button[hidden] {
+    display: none;
   }
 </style>

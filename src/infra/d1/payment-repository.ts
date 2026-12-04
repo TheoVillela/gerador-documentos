@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { orders, payments } from '../../db/schema';
 import type { Payment } from '../../domain/payments/payment';
 import type { ConfirmPaymentResult, PaymentRepository } from '../../domain/ports';
@@ -10,6 +10,26 @@ export class D1PaymentRepository implements PaymentRepository {
 
   async create(payment: Payment): Promise<void> {
     await this.db.insert(payments).values(paymentToRow(payment));
+  }
+
+  /**
+   * `INSERT ... ON CONFLICT (provider_ref) DO NOTHING`: o UNIQUE do banco decide quem
+   * grava primeiro numa corrida, sem ler antes (ler e depois gravar teria uma janela).
+   */
+  async createIfNew(payment: Payment): Promise<boolean> {
+    const result = await this.db
+      .insert(payments)
+      .values(paymentToRow(payment))
+      .onConflictDoNothing({ target: payments.providerRef });
+    return changesOf(result) === 1;
+  }
+
+  async listByOrderId(orderId: string): Promise<Payment[]> {
+    const rows = await this.db.query.payments.findMany({
+      where: eq(payments.orderId, orderId),
+      orderBy: [asc(payments.createdAt), asc(payments.id)],
+    });
+    return rows.map(paymentFromRow);
   }
 
   async findByProviderRef(providerRef: string): Promise<Payment | null> {

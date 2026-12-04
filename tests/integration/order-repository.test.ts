@@ -141,6 +141,49 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
     });
   });
 
+  describe('saveCheckoutEmail', () => {
+    it.each<OrderStatus>(['draft', 'awaiting_payment'])(
+      'grava o e-mail de um pedido em %s e devolve true',
+      async (status) => {
+        const pedido = await criarPedidoEm(status, { email: null });
+
+        const gravou = await repo.saveCheckoutEmail(pedido.id, 'zzq.checkout@example.com');
+
+        expect(gravou).toBe(true);
+        expect((await repo.findById(pedido.id))?.email).toBe('zzq.checkout@example.com');
+      },
+    );
+
+    it('sobrescreve o e-mail anterior (a pessoa corrigiu o endereço)', async () => {
+      const pedido = await criarPedidoEm('awaiting_payment');
+
+      await repo.saveCheckoutEmail(pedido.id, 'zzq.novo@example.com');
+
+      expect((await repo.findById(pedido.id))?.email).toBe('zzq.novo@example.com');
+    });
+
+    it.each<OrderStatus>(['paid', 'delivered', 'expired'])(
+      'devolve false e não grava num pedido em %s (pago ou já apagado)',
+      async (status) => {
+        const pedido = await criarPedidoEm(status, { email: null });
+
+        const gravou = await repo.saveCheckoutEmail(pedido.id, 'zzq.checkout@example.com');
+
+        expect(gravou).toBe(false);
+        expect((await repo.findById(pedido.id))?.email).toBeNull();
+      },
+    );
+
+    it('só altera o pedido indicado', async () => {
+      const alvo = await criarPedidoEm('draft', { email: null });
+      const outro = await criarPedidoEm('draft', { email: null });
+
+      await repo.saveCheckoutEmail(alvo.id, 'zzq.checkout@example.com');
+
+      expect((await repo.findById(outro.id))?.email).toBeNull();
+    });
+  });
+
   describe('markDelivered (paid → delivered)', () => {
     it('muda um pedido pago para delivered, grava o pdfKey e devolve true', async () => {
       const pedido = await criarPedidoEm('paid');

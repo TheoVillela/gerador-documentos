@@ -1,6 +1,6 @@
 /**
- * Porta do gateway de pagamento. A implementação (Mercado Pago ou Asaas)
- * fica em src/infra; o domínio só conhece este contrato.
+ * Porta do gateway de pagamento. A implementação (Mercado Pago, em
+ * src/infra/payments/mercadopago.ts) fica em src/infra; o domínio só conhece este contrato.
  */
 import type { ChargeStatus, PaymentProviderName } from './payment';
 
@@ -17,6 +17,38 @@ export interface CreatePixChargeInput {
    * O adaptador envia como chave de idempotência do gateway (ex.: `X-Idempotency-Key`).
    */
   idempotencyKey: string;
+  /** E-mail de quem paga (o Mercado Pago exige). Nunca vai para log. */
+  payerEmail: string;
+  /** Validade do Pix pedida ao gateway (ver `PIX_EXPIRATION_MINUTES`). */
+  expiresInMinutes: number;
+}
+
+/** Por que o gateway falhou. Só o código e o status HTTP vão para o log, nunca o corpo. */
+export type PaymentProviderErrorCode =
+  /** O gateway respondeu fora de 2xx. */
+  | 'http_error'
+  /** Não respondeu a tempo. */
+  | 'timeout'
+  /** Rede (DNS, conexão recusada...). */
+  | 'network'
+  /** Respondeu 2xx com um corpo que não entendemos (campo faltando, tipo errado). */
+  | 'invalid_response'
+  /** Devolveu (pela chave de idempotência) uma cobrança cujo Pix já venceu. */
+  | 'expired_charge';
+
+/**
+ * Falha do gateway que a rota traduz em 502. Falta de configuração (segredo ausente)
+ * NÃO é este erro: é bug de deploy e vira 500.
+ */
+export class PaymentProviderError extends Error {
+  override name = 'PaymentProviderError';
+  constructor(
+    readonly code: PaymentProviderErrorCode,
+    /** Status HTTP da resposta do gateway, quando houve resposta. */
+    readonly httpStatus: number | null = null,
+  ) {
+    super(`payment provider error: ${code}${httpStatus === null ? '' : ` (${httpStatus})`}`);
+  }
 }
 
 export interface PixCharge {
@@ -26,7 +58,7 @@ export interface PixCharge {
   pixCopyPaste: string;
   /** QR Code em PNG, base64, quando o gateway devolve. */
   qrCodePngBase64: string | null;
-  /** Deve ser bem menor que a retenção de 30 dias (horas, não dias). */
+  /** Bem menor que a retenção do pedido não pago (48 h): minutos, não horas. */
   expiresAt: Date;
 }
 

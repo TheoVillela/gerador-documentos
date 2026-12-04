@@ -17,6 +17,7 @@ import { templates } from '../../../src/templates';
 import { recibo } from '../../../src/templates/recibo';
 import { bodyTexts, encodingsOf, everythingInPdf, readPdf } from '../helpers/pdf-reader';
 import { FakeClock } from '../helpers/fake-clock';
+import { FakePaymentProvider } from '../helpers/fake-payment-provider';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import {
   CPF_PAGADOR_DIGITOS,
@@ -39,6 +40,7 @@ function setup(captchaResult: CaptchaResult = 'ok') {
   const deps: Deps = {
     orders,
     payments: {} as PaymentRepository,
+    paymentProvider: new FakePaymentProvider(),
     files: {} as FileStorage,
     clock,
     captcha,

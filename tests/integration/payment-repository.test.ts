@@ -43,6 +43,94 @@ describe('D1PaymentRepository (D1 real, em memória)', () => {
   const statusDoPedido = async (id: string) => (await ordersRepo.findById(id))?.status;
   const pagamentoPorRef = (ref: string) => repo.findByProviderRef(ref);
 
+  describe('createIfNew', () => {
+    it('grava e devolve true, com os dados do Pix', async () => {
+      const pedido = await pedidoFicticio({ status: 'awaiting_payment' });
+      await ordersRepo.create(pedido);
+      const pagamento = pagamentoFicticio(pedido.id);
+
+      expect(await repo.createIfNew(pagamento)).toBe(true);
+      expect(await repo.findByProviderRef(pagamento.providerRef)).toEqual(pagamento);
+    });
+
+    it('mesmo providerRef de novo: devolve false e mantém o primeiro (sem lançar)', async () => {
+      const { pedido, pagamento } = await pedidoComPagamento();
+      const repetido = pagamentoFicticio(pedido.id, {
+        providerRef: pagamento.providerRef,
+        pixCopyPaste: 'outro-codigo',
+      });
+
+      expect(await repo.createIfNew(repetido)).toBe(false);
+      expect(await repo.findByProviderRef(pagamento.providerRef)).toEqual(pagamento);
+      expect(await repo.listByOrderId(pedido.id)).toHaveLength(1);
+    });
+
+    it('duas gravações simultâneas da mesma cobrança: só uma grava', async () => {
+      const pedido = await pedidoFicticio({ status: 'awaiting_payment' });
+      await ordersRepo.create(pedido);
+      const a = pagamentoFicticio(pedido.id, { providerRef: 'ORDCORRIDA' });
+      const b = pagamentoFicticio(pedido.id, { providerRef: 'ORDCORRIDA' });
+
+      const resultados = await Promise.all([repo.createIfNew(a), repo.createIfNew(b)]);
+
+      expect(resultados.sort()).toEqual([false, true]);
+      expect(await repo.listByOrderId(pedido.id)).toHaveLength(1);
+    });
+
+    it('id repetido com providerRef novo continua sendo erro (não é a corrida esperada)', async () => {
+      const { pedido, pagamento } = await pedidoComPagamento();
+
+      await expect(
+        repo.createIfNew(pagamentoFicticio(pedido.id, { id: pagamento.id })),
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('listByOrderId', () => {
+    it('devolve os pagamentos do pedido do mais antigo para o mais novo', async () => {
+      const pedido = await pedidoFicticio({ status: 'awaiting_payment' });
+      await ordersRepo.create(pedido);
+      const novo = pagamentoFicticio(pedido.id, {
+        createdAt: new Date(AGORA.getTime() + 31 * 60 * 1000),
+      });
+      const antigo = pagamentoFicticio(pedido.id, { status: 'failed' });
+      await repo.create(novo);
+      await repo.create(antigo);
+
+      expect(await repo.listByOrderId(pedido.id)).toEqual([antigo, novo]);
+    });
+
+    it('não traz pagamentos de outro pedido', async () => {
+      const { pedido } = await pedidoComPagamento();
+      await pedidoComPagamento();
+
+      const lista = await repo.listByOrderId(pedido.id);
+
+      expect(lista).toHaveLength(1);
+      expect(lista[0].orderId).toBe(pedido.id);
+    });
+
+    it('pedido sem pagamento: lista vazia', async () => {
+      const pedido = await pedidoFicticio();
+      await ordersRepo.create(pedido);
+
+      expect(await repo.listByOrderId(pedido.id)).toEqual([]);
+    });
+
+    it('preserva registro sem dados do Pix (null)', async () => {
+      const pedido = await pedidoFicticio({ status: 'awaiting_payment' });
+      await ordersRepo.create(pedido);
+      const semPix = pagamentoFicticio(pedido.id, {
+        pixCopyPaste: null,
+        pixQrPngBase64: null,
+        pixExpiresAt: null,
+      });
+      await repo.create(semPix);
+
+      expect(await repo.listByOrderId(pedido.id)).toEqual([semPix]);
+    });
+  });
+
   describe('create e findByProviderRef', () => {
     it('devolve o pagamento gravado com todos os campos', async () => {
       const { pagamento } = await pedidoComPagamento();

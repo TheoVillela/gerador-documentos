@@ -63,6 +63,12 @@ export const payments = sqliteTable(
     status: text('status', { enum: PAYMENT_STATUSES }).notNull().default('pending'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     paidAt: integer('paid_at', { mode: 'timestamp_ms' }),
+    // Pix da cobrança, para devolver a MESMA cobrança num checkout repetido sem chamar o
+    // gateway. Não são dados pessoais (o código Pix traz o recebedor, o valor e o id da
+    // transação, nada de quem paga); por isso a limpeza LGPD não mexe neles.
+    pixCopyPaste: text('pix_copy_paste'),
+    pixQrPngBase64: text('pix_qr_png_base64'),
+    pixExpiresAt: integer('pix_expires_at', { mode: 'timestamp_ms' }),
   },
   (t) => [
     index('payments_order_id_idx').on(t.orderId),

@@ -1,5 +1,6 @@
 /**
- * Carrega o Turnstile (anti-bot da Cloudflare) sob demanda, só na página do formulário.
+ * Carrega o Turnstile (anti-bot da Cloudflare) sob demanda: nas páginas de documento
+ * (criação do pedido) e no /pedido (checkout, só quando a pessoa clica em "Pagar com Pix").
  * Render explícito: a ilha decide quando e onde o widget aparece e guarda o id dele
  * para resetar depois de um envio (o token é de uso único).
  * Docs: https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/

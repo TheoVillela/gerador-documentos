@@ -49,6 +49,9 @@ export function paymentFromRow(row: PaymentRow): Payment {
     status: row.status,
     createdAt: row.createdAt,
     paidAt: row.paidAt,
+    pixCopyPaste: row.pixCopyPaste,
+    pixQrPngBase64: row.pixQrPngBase64,
+    pixExpiresAt: row.pixExpiresAt,
   };
 }
 
@@ -63,5 +66,8 @@ export function paymentToRow(payment: Payment): NewPaymentRow {
     status: payment.status,
     createdAt: payment.createdAt,
     paidAt: payment.paidAt,
+    pixCopyPaste: payment.pixCopyPaste,
+    pixQrPngBase64: payment.pixQrPngBase64,
+    pixExpiresAt: payment.pixExpiresAt,
   };
 }

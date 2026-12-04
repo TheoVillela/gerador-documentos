@@ -33,6 +33,12 @@ export interface OrderRepository {
   findById(id: string): Promise<Order | null>;
   /** `draft → awaiting_payment`. `false` se o pedido não estava em `draft`. */
   markAwaitingPayment(id: string): Promise<boolean>;
+  /**
+   * Grava o e-mail do checkout, só se o pedido ainda não foi pago nem apagado
+   * (`status IN ('draft', 'awaiting_payment')`). `false` se não gravou: assim um
+   * checkout atrasado nunca devolve um e-mail a um pedido que a limpeza LGPD já apagou.
+   */
+  saveCheckoutEmail(id: string, email: string): Promise<boolean>;
   /** `paid → delivered`, gravando a chave do PDF final. `false` se não estava `paid`. */
   markDelivered(id: string, pdfKey: string): Promise<boolean>;
   /**
@@ -69,7 +75,15 @@ export type ConfirmPaymentResult =
 
 export interface PaymentRepository {
   create(payment: Payment): Promise<void>;
+  /**
+   * Grava o pagamento se ainda não existe um com o mesmo `providerRef` (UNIQUE no banco).
+   * `false` = outro checkout já gravou essa cobrança (duas requisições simultâneas com a
+   * mesma chave de idempotência recebem do gateway a MESMA cobrança): quem chama relê.
+   */
+  createIfNew(payment: Payment): Promise<boolean>;
   findByProviderRef(providerRef: string): Promise<Payment | null>;
+  /** Pagamentos do pedido, do mais antigo para o mais novo. */
+  listByOrderId(orderId: string): Promise<Payment[]>;
   /**
    * Operação atômica (no D1, `batch`), idempotente por `providerRef`:
    * - o pagamento vai de `pending` para `paid` (o dinheiro entrou; o registro reflete isso);

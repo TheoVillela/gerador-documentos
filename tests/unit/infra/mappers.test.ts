@@ -34,6 +34,9 @@ const pagamento: Payment = {
   status: 'paid',
   createdAt: new Date('2026-12-02T12:00:00.000Z'),
   paidAt: new Date('2026-12-02T12:05:00.000Z'),
+  pixCopyPaste: '00020126ficticio6304ABCD',
+  pixQrPngBase64: 'iVBORw0KGgo=',
+  pixExpiresAt: new Date('2026-12-02T12:30:00.000Z'),
 };
 
 describe('mappers banco ↔ domínio', () => {
@@ -80,6 +83,17 @@ describe('mappers banco ↔ domínio', () => {
       const pendente: Payment = { ...pagamento, status: 'pending', paidAt: null };
 
       expect(paymentFromRow(paymentToRow(pendente) as PaymentRow)).toEqual(pendente);
+    });
+
+    it('ida e volta preserva registro antigo sem dados do Pix (null)', () => {
+      const antigo: Payment = {
+        ...pagamento,
+        pixCopyPaste: null,
+        pixQrPngBase64: null,
+        pixExpiresAt: null,
+      };
+
+      expect(paymentFromRow(paymentToRow(antigo) as PaymentRow)).toEqual(antigo);
     });
   });
 });

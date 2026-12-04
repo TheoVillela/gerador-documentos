@@ -36,8 +36,9 @@ export const prerender = true;
         só para montar o documento que você pediu.
       </li>
       <li>
-        <strong>E-mail</strong>, se você informar no pagamento: só para enviar o link do pedido e do
-        documento.
+        <strong>E-mail</strong>, que você informa no pagamento: para enviar o link do pedido e do
+        documento. Ele também vai para o Mercado Pago, que exige o e-mail de quem paga para gerar a
+        cobrança Pix.
       </li>
       <li>
         <strong>Endereço IP e informações técnicas do navegador</strong> (como tipo e versão): na
@@ -82,12 +83,14 @@ export const prerender = true;
       </li>
       <li>
         <strong>Cloudflare Turnstile</strong>: verificação anti-robô. Para impedir que robôs criem
-        pedidos em massa, a Cloudflare recebe o seu endereço IP e informações técnicas do navegador,
-        só para essa verificação.
+        pedidos e cobranças em massa, a Cloudflare recebe o seu endereço IP e informações técnicas
+        do navegador, só para essa verificação.
       </li>
       <li>
-        <strong>Processador de pagamento Pix</strong>: recebe o que for necessário para gerar e
-        confirmar a cobrança.
+        <strong>Mercado Pago</strong>: processa o pagamento Pix. Recebe o valor, o tipo de
+        documento, um código interno do pedido e o seu e-mail; nunca os dados do formulário. Como em
+        qualquer Pix, ele também recebe do seu banco os dados de quem pagou. O Mercado Pago trata
+        esses dados conforme a política de privacidade dele.
       </li>
       <li>
         <strong>Serviço de envio de e-mail</strong>: recebe o seu e-mail para entregar a mensagem

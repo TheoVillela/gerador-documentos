@@ -1,6 +1,6 @@
 /**
  * Composition root: o ÚNICO lugar que sabe quais implementações concretas
- * (D1, R2, Turnstile, relógio do sistema) atendem às portas do domínio.
+ * (D1, R2, Turnstile, Mercado Pago, relógio do sistema) atendem às portas do domínio.
  * As rotas recebem `Deps` prontas; os testes passam fakes no lugar.
  */
 import type {
@@ -10,11 +10,13 @@ import type {
   OrderRepository,
   PaymentRepository,
 } from '../domain/ports';
+import type { PaymentProvider } from '../domain/payments/provider';
 import type { TemplateCatalog } from '../domain/templates';
 import type { PurgeExpiredOrdersDeps } from '../domain/use-cases/purge-expired-orders';
 import { createDb } from '../infra/d1/db';
 import { D1OrderRepository } from '../infra/d1/order-repository';
 import { D1PaymentRepository } from '../infra/d1/payment-repository';
+import { MercadoPagoProvider } from '../infra/payments/mercadopago';
 import { R2FileStorage } from '../infra/r2-file-storage';
 import { systemClock } from '../infra/system-clock';
 import { parseAllowedHostnames, TurnstileVerifier } from '../infra/turnstile';
@@ -26,6 +28,7 @@ export type HealthCheck = () => Promise<void>;
 export interface Deps {
   orders: OrderRepository;
   payments: PaymentRepository;
+  paymentProvider: PaymentProvider;
   files: FileStorage;
   clock: Clock;
   captcha: CaptchaVerifier;
@@ -40,6 +43,8 @@ export const buildDeps: BuildDeps = (env) => {
   return {
     orders: new D1OrderRepository(db),
     payments: new D1PaymentRepository(db),
+    // Sem o segredo, só o checkout falha (500 + log), na primeira chamada ao gateway.
+    paymentProvider: new MercadoPagoProvider({ accessToken: env.MERCADOPAGO_ACCESS_TOKEN }),
     files: new R2FileStorage(env.FILES),
     clock: systemClock,
     captcha: new TurnstileVerifier({

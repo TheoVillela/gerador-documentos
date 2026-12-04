@@ -12,6 +12,7 @@
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import { checkoutOrder } from '../domain/use-cases/checkout-order';
 import { createOrder } from '../domain/use-cases/create-order';
 import { getOrderSummary } from '../domain/use-cases/get-order';
 import { getOrderPreview } from '../domain/use-cases/get-order-preview';
@@ -27,6 +28,27 @@ const createOrderBody = z.strictObject({
   formData: z.unknown(),
   captchaToken: z.string().max(2048), // limite do token do Turnstile
 });
+
+/** Checkout: só e-mail e token do captcha. Corpo pequeno, cortado antes do JSON. */
+export const MAX_CHECKOUT_BODY_BYTES = 4 * 1024;
+
+/**
+ * Envelope do checkout. O e-mail é só "texto"; o formato (e os 254 caracteres) quem
+ * confere é o caso de uso, que responde 422 `invalid_email` em vez de 400.
+ */
+const checkoutBody = z.strictObject({
+  email: z.string().max(1024),
+  captchaToken: z.string().max(2048),
+});
+
+const CHECKOUT_STATUS_BY_ERROR = {
+  invalid_email: 422,
+  not_found: 404,
+  already_paid: 409,
+  captcha_failed: 403,
+  captcha_unavailable: 503,
+  payment_provider_unavailable: 502,
+} as const;
 
 const STATUS_BY_ERROR = {
   // 422, não 404: a rota existe; o problema é um valor dentro do corpo.
@@ -145,3 +167,76 @@ ordersRoutes.get('/current/preview', async (c) => {
     'X-Content-Type-Options': 'nosniff',
   });
 });
+
+/**
+ * Checkout: cria (ou reaproveita) a cobrança Pix do pedido e devolve o QR Code e o
+ * copia e cola. Nunca confirma pagamento: o pedido fica `awaiting_payment` até o webhook.
+ */
+ordersRoutes.post(
+  '/current/checkout',
+  bodyLimit({
+    maxSize: MAX_CHECKOUT_BODY_BYTES,
+    onError: (c) => c.json({ error: 'payload_too_large' }, 413),
+  }),
+  async (c) => {
+    if (!isJson(c.req.header('content-type'))) {
+      return c.json({ error: 'unsupported_media_type' }, 415);
+    }
+    let raw: unknown;
+    try {
+      raw = await c.req.json();
+    } catch {
+      return c.json({ error: 'invalid_json' }, 400);
+    }
+    const body = checkoutBody.safeParse(raw);
+    if (!body.success) return c.json({ error: 'invalid_request' }, 400);
+
+    const result = await checkoutOrder(
+      {
+        token: bearerToken(c),
+        email: body.data.email,
+        captchaToken: body.data.captchaToken,
+        remoteIp: c.req.header('cf-connecting-ip') ?? null,
+      },
+      c.var.deps,
+    );
+
+    if (!result.ok) {
+      const status = CHECKOUT_STATUS_BY_ERROR[result.error];
+      if (result.error === 'payment_provider_unavailable') {
+        // Só id do pedido, código e status HTTP do gateway: nunca corpo, token nem e-mail.
+        log.error({
+          event: 'checkout.provider_failed',
+          order_id: result.orderId,
+          error: result.cause.code,
+          status: result.cause.httpStatus === null ? undefined : String(result.cause.httpStatus),
+        });
+      } else {
+        // captcha_unavailable é problema nosso (operacional): warn. O resto é entrada recusada.
+        const level = result.error === 'captcha_unavailable' ? 'warn' : 'info';
+        log[level]({
+          event: 'checkout.rejected',
+          error: result.error,
+          // Com pedido achado (409, captcha), o id ajuda a investigar; nunca o token.
+          order_id: 'orderId' in result ? result.orderId : undefined,
+        });
+      }
+      if (result.error === 'captcha_unavailable') c.header('Retry-After', '5');
+      return c.json({ error: result.error }, status);
+    }
+
+    log.info({
+      event: result.reused ? 'checkout.reused' : 'checkout.created',
+      order_id: result.orderId,
+    });
+    return c.json({
+      status: result.status,
+      priceCents: result.priceCents,
+      pix: {
+        copyPaste: result.pix.copyPaste,
+        qrPngBase64: result.pix.qrPngBase64,
+        expiresAt: result.pix.expiresAt.toISOString(),
+      },
+    });
+  },
+);

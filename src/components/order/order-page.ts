@@ -1,19 +1,32 @@
 /**
- * Página /pedido (script do próprio site, sem terceiros).
+ * Página /pedido: prévia, pagamento com Pix e espera da confirmação.
  *
  * O token fica SÓ nesta variável de módulo: sai da barra de endereço com
  * `history.replaceState` assim que é lido, não vai para log, console, storage nem
  * URL de terceiros, e segue para a API só no cabeçalho `Authorization`.
  * Consequência aceita: recarregar a página perde o pedido (o link por e-mail vem
  * com o pagamento).
+ *
+ * O Turnstile (Cloudflare) só é carregado quando a pessoa chega na etapa de pagamento,
+ * DEPOIS do `replaceState`: nessa hora o token já não está na URL.
  */
 import { formatBrl } from '../../domain/format/br';
 import { parseOrderSummary, parseTemplateDirectory, readTokenFromHash } from './fragment';
+import { initPayment } from './payment';
 
 let token: string | null = null;
 let previewUrl: string | null = null;
 
-type View = 'loading' | 'not-found' | 'error' | 'content';
+export const VIEWS = [
+  'loading',
+  'not-found',
+  'error',
+  'content',
+  'checkout',
+  'pix',
+  'paid',
+] as const;
+export type View = (typeof VIEWS)[number];
 
 export function initOrderPage(root: HTMLElement): void {
   token = readTokenFromHash(window.location.hash);
@@ -23,14 +36,23 @@ export function initOrderPage(root: HTMLElement): void {
   const directory = parseTemplateDirectory(root.dataset.templates);
   const el = (id: string) => root.querySelector<HTMLElement>(`[data-el="${id}"]`);
 
-  const show = (view: View) => {
-    for (const name of ['loading', 'not-found', 'error', 'content'] as const) {
+  const show = (view: View, focus = true) => {
+    for (const name of VIEWS) {
       const section = el(name);
       if (section) section.hidden = name !== view;
     }
     // Leva o foco ao conteúdo novo: leitor de tela anuncia, teclado continua dali.
-    if (view !== 'loading') el(view)?.querySelector<HTMLElement>('h1')?.focus();
+    if (focus && view !== 'loading') el(view)?.querySelector<HTMLElement>('h1')?.focus();
   };
+
+  const headers = () => ({ authorization: `Bearer ${token ?? ''}` });
+
+  initPayment({
+    el,
+    show,
+    headers,
+    siteKey: root.dataset.turnstileSiteKey ?? '',
+  });
 
   const load = async () => {
     if (!token) {
@@ -38,10 +60,12 @@ export function initOrderPage(root: HTMLElement): void {
       return;
     }
     show('loading');
-    const headers = { authorization: `Bearer ${token}` };
     let summaryResponse: Response;
     try {
-      summaryResponse = await fetch('/api/orders/current', { headers, cache: 'no-store' });
+      summaryResponse = await fetch('/api/orders/current', {
+        headers: headers(),
+        cache: 'no-store',
+      });
     } catch {
       show('error');
       return;
@@ -63,13 +87,19 @@ export function initOrderPage(root: HTMLElement): void {
     }
 
     const doc = directory[summary.templateId];
-    setText(el('doc-name'), doc?.name ?? 'Documento');
-    setText(el('price'), formatBrl(summary.priceCents));
+    const docName = doc?.name ?? 'Documento';
+    const price = formatBrl(summary.priceCents);
+    for (const id of ['doc-name', 'pix-doc-name']) setText(el(id), docName);
+    for (const id of ['price', 'pix-price']) setText(el(id), price);
     const fix = el('fix');
     if (fix instanceof HTMLAnchorElement) fix.href = doc?.path ?? '/';
-    show('content');
 
-    await loadPreview(headers, el);
+    if (summary.status === 'paid' || summary.status === 'delivered') {
+      show('paid');
+      return;
+    }
+    show('content');
+    await loadPreview(headers(), el);
   };
 
   el('retry')?.addEventListener('click', () => void load());
