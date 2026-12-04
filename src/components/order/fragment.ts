@@ -16,17 +16,26 @@ export interface OrderView {
   status: string;
   templateId: string;
   priceCents: number;
+  /** Até quando o pedido (e o download) fica disponível; `null` se ausente ou inválido. */
+  expiresAt: Date | null;
 }
 
 /** Corpo do `GET /api/orders/current` → só o que a tela usa; `null` se vier fora do formato. */
 export function parseOrderSummary(body: unknown): OrderView | null {
   if (!isRecord(body)) return null;
-  const { status, templateId, priceCents } = body;
+  const { status, templateId, priceCents, expiresAt } = body;
   if (typeof status !== 'string' || typeof templateId !== 'string') return null;
   if (typeof priceCents !== 'number' || !Number.isSafeInteger(priceCents) || priceCents < 0) {
     return null;
   }
-  return { status, templateId, priceCents };
+  // Prazo é informativo (texto da tela): ausente ou inválido não derruba o resumo.
+  const expires = typeof expiresAt === 'string' ? new Date(expiresAt) : null;
+  return {
+    status,
+    templateId,
+    priceCents,
+    expiresAt: expires && !Number.isNaN(expires.getTime()) ? expires : null,
+  };
 }
 
 const LOCAL_PATH = /^\/[a-z0-9-]*$/;

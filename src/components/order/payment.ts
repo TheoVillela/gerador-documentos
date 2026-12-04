@@ -25,9 +25,11 @@ export interface PaymentOptions {
   /** Cabeçalho com o token do pedido (montado na hora: o token nunca fica guardado aqui). */
   headers: () => Record<string, string>;
   siteKey: string;
+  /** Pedido pago (confirmado pelo webhook, ou já estava pago): segue para a entrega. */
+  onPaid: () => void;
 }
 
-export function initPayment({ el, show, headers, siteKey }: PaymentOptions): void {
+export function initPayment({ el, show, headers, siteKey, onPaid }: PaymentOptions): void {
   const form = el('checkout-form');
   const emailInput = el('email');
   const submit = el('checkout-submit');
@@ -160,7 +162,7 @@ export function initPayment({ el, show, headers, siteKey }: PaymentOptions): voi
     const failure = checkoutFailure(response.status, code);
     if (failure.kind === 'email') setEmailError(failure.message);
     else if (failure.kind === 'not_found') show('not-found');
-    else if (failure.kind === 'already_paid') show('paid');
+    else if (failure.kind === 'already_paid') onPaid();
     else setText(el('checkout-error'), failure.message);
   };
 
@@ -283,7 +285,7 @@ export function initPayment({ el, show, headers, siteKey }: PaymentOptions): voi
     if (!polling) return; // a pessoa saiu da etapa enquanto a consulta voltava
     if (status === 'paid') {
       stopPolling();
-      show('paid');
+      onPaid();
       return;
     }
     if (status === 'gone') {

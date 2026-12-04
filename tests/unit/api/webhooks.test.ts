@@ -5,11 +5,12 @@ import { MAX_WEBHOOK_BODY_BYTES } from '../../../src/api/webhooks';
 import { newDraftOrder, type Order } from '../../../src/domain/orders';
 import type { ChargeStatus, Payment } from '../../../src/domain/payments/payment';
 import { PaymentProviderError } from '../../../src/domain/payments/provider';
-import type { FileStorage } from '../../../src/domain/ports';
 import { templates } from '../../../src/templates';
+import { recibo } from '../../../src/templates/recibo';
 import { FakeCaptcha, MARCADORES_PESSOAIS, reciboFormData } from '../../helpers/order-fixtures';
 import { FakeClock } from '../helpers/fake-clock';
 import { FakePaymentProvider } from '../helpers/fake-payment-provider';
+import { InMemoryFileStorage } from '../helpers/in-memory-file-storage';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import { InMemoryPaymentRepository } from '../helpers/in-memory-payment-repository';
 
@@ -25,11 +26,12 @@ function setup() {
   const provider = new FakePaymentProvider();
   provider.webhookResult = { ok: true, providerRef: REF };
   const clock = new FakeClock(AGORA);
+  const files = new InMemoryFileStorage();
   const deps: Deps = {
     orders,
     payments,
     paymentProvider: provider,
-    files: {} as FileStorage,
+    files,
     clock,
     captcha: new FakeCaptcha('ok'),
     templates,
@@ -91,7 +93,7 @@ function setup() {
       body,
     });
 
-  return { api, post, orders, payments, provider, order, payment, paidCharge };
+  return { api, deps, post, orders, payments, provider, files, order, payment, paidCharge };
 }
 
 let logSpies: MockInstance[];
@@ -129,7 +131,7 @@ function expectNoPersonalData() {
 }
 
 describe('POST /api/webhooks/pix', () => {
-  it('sucesso: 200 { ok: true }, pedido pago, log payment.confirmed com ids', async () => {
+  it('sucesso: 200 { ok: true }, pedido pago e entregue, log payment.confirmed com ids', async () => {
     const t = setup();
     t.payments.seed(t.payment);
     t.provider.charges.set(REF, t.paidCharge);
@@ -138,7 +140,8 @@ describe('POST /api/webhooks/pix', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-    expect((await t.orders.findById(t.order.id))?.status).toBe('paid');
+    // Sem ExecutionContext (api.request), a entrega roda antes da resposta.
+    expect((await t.orders.findById(t.order.id))?.status).toBe('delivered');
     expect(logLines()).toContainEqual({
       level: 'info',
       event: 'payment.confirmed',
@@ -260,8 +263,12 @@ describe('POST /api/webhooks/pix', () => {
     expect(t.payments.confirmCalls).toHaveLength(1);
     expect(logLines().map((l) => l.event)).toEqual([
       'payment.confirmed',
+      'delivery.started',
+      'order.delivered',
       'webhook.already_processed',
     ]);
+    // O aviso repetido não gera outro PDF.
+    expect(t.files.keys()).toHaveLength(1);
   });
 
   it('pedido já pago por outra cobrança: 200 + log error payment.refund_required', async () => {
@@ -448,5 +455,267 @@ describe('POST /api/webhooks/pix', () => {
     const res = await t.post(URL, undefined, { origin: 'https://evil.example' });
 
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('POST /api/webhooks/pix: entrega do PDF depois da confirmação', () => {
+  /** ExecutionContext falso: guarda as tarefas do `waitUntil` para o teste esperar. */
+  function fakeExecutionCtx() {
+    const tasks: Promise<unknown>[] = [];
+    return {
+      tasks,
+      ctx: {
+        waitUntil: (task: Promise<unknown>) => void tasks.push(task),
+        passThroughOnException: () => {},
+        props: {},
+      },
+    };
+  }
+
+  function postWithCtx(
+    t: ReturnType<typeof setup>,
+    ctx: ReturnType<typeof fakeExecutionCtx>['ctx'],
+  ) {
+    return t.api.request(
+      URL,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'X-Signature': 'ts=1,v1=assinatura-ficticia',
+        },
+        body: JSON.stringify({ type: 'order', data: { id: REF } }),
+      },
+      undefined,
+      ctx,
+    );
+  }
+
+  it('com ExecutionContext: responde 200 antes de o PDF ficar pronto (waitUntil)', async () => {
+    const t = setup();
+    t.payments.seed(t.payment);
+    t.provider.charges.set(REF, t.paidCharge);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    t.files.beforePut = () => gate;
+    const exec = fakeExecutionCtx();
+
+    const res = await postWithCtx(t, exec.ctx);
+
+    expect(res.status).toBe(200);
+    expect(exec.tasks).toHaveLength(1);
+    // Respondeu com o pedido ainda `paid`: a entrega está parada no storage.
+    expect((await t.orders.findById(t.order.id))?.status).toBe('paid');
+
+    release();
+    await Promise.all(exec.tasks);
+    const entregue = await t.orders.findById(t.order.id);
+    expect(entregue?.status).toBe('delivered');
+    expect(t.files.keys()).toEqual([entregue?.pdfKey]);
+  });
+
+  it.each([
+    [
+      'o storage falha',
+      (t: ReturnType<typeof setup>) => (t.files.failOnPut = new TypeError('R2 fora')),
+      'storage',
+      'TypeError',
+    ],
+    [
+      'o template falha',
+      (t: ReturnType<typeof setup>) =>
+        (t.deps.templates = {
+          latest: () => null,
+          get: () => ({
+            ...recibo,
+            generate: async () => {
+              const err = new Error('Zzqpagador não coube');
+              err.name = 'PdfTooLongError';
+              throw err;
+            },
+          }),
+        }),
+      'generate',
+      'PdfTooLongError',
+    ],
+  ] as const)(
+    '%s: 200 mesmo assim, pedido continua paid, log delivery.failed',
+    async (_, quebrar, stage, nome) => {
+      const t = setup();
+      t.payments.seed(t.payment);
+      t.provider.charges.set(REF, t.paidCharge);
+      quebrar(t);
+
+      const res = await t.post();
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+      expect((await t.orders.findById(t.order.id))?.status).toBe('paid');
+      expect(logLines()).toContainEqual({
+        level: 'error',
+        event: 'delivery.failed',
+        order_id: t.order.id,
+        stage,
+        error: nome,
+      });
+      expect(t.files.keys()).toEqual([]);
+      expectNoPersonalData();
+    },
+  );
+
+  it('erro inesperado na entrega (banco lança): 200, log delivery.failed, nada sobe', async () => {
+    const t = setup();
+    t.payments.seed(t.payment);
+    t.provider.charges.set(REF, t.paidCharge);
+    vi.spyOn(t.orders, 'findById').mockRejectedValue(new RangeError('D1 caiu'));
+    const exec = fakeExecutionCtx();
+
+    const res = await postWithCtx(t, exec.ctx);
+    await Promise.all(exec.tasks);
+
+    expect(res.status).toBe(200);
+    expect(logLines()).toContainEqual({
+      level: 'error',
+      event: 'delivery.failed',
+      order_id: t.order.id,
+      error: 'RangeError',
+    });
+  });
+
+  it('só o resultado confirmed dispara a entrega (aviso repetido, não pago: nada)', async () => {
+    const t = setup();
+    t.payments.seed({ ...t.payment, status: 'paid' });
+    t.orders.seed({ ...t.order, status: 'paid' });
+
+    await t.post();
+
+    expect(t.files.putCalls).toEqual([]);
+    expect((await t.orders.findById(t.order.id))?.status).toBe('paid');
+
+    const t2 = setup();
+    t2.payments.seed(t2.payment);
+    t2.provider.charges.set(REF, { ...t2.paidCharge, status: 'pending' });
+    await t2.post();
+    expect(t2.files.putCalls).toEqual([]);
+  });
+});
+
+describe('POST /api/webhooks/pix: logs da entrega', () => {
+  it('entrega com sucesso loga só ids: sem formulário, nomes, CPF, e-mail, hash do token nem chave do PDF', async () => {
+    const t = setup();
+    t.payments.seed(t.payment);
+    t.provider.charges.set(REF, t.paidCharge);
+
+    await t.post();
+
+    const entregue = await t.orders.findById(t.order.id);
+    expect(entregue?.status).toBe('delivered');
+    expect(logLines()).toContainEqual({
+      level: 'info',
+      event: 'order.delivered',
+      order_id: t.order.id,
+      template_id: 'recibo',
+      template_version: 1,
+    });
+    expectNoPersonalData();
+    const text = allLogText();
+    expect(text).not.toContain(t.order.tokenHash);
+    expect(text).not.toContain(entregue?.pdfKey ?? 'pdf/');
+    expect(text).not.toContain('formData');
+    expect(text).not.toContain('form_data');
+  });
+
+  it('webhook repetido depois de uma entrega que falhou: 200, não gera PDF (a nova tentativa é no download)', async () => {
+    const t = setup();
+    t.payments.seed(t.payment);
+    t.provider.charges.set(REF, t.paidCharge);
+    t.files.failOnPut = new TypeError('R2 fora');
+    await t.post();
+    t.files.failOnPut = null;
+
+    const repetido = await t.post();
+
+    expect(repetido.status).toBe(200);
+    expect(t.files.keys()).toEqual([]);
+    expect((await t.orders.findById(t.order.id))?.status).toBe('paid');
+  });
+
+  it('cinco avisos repetidos depois da entrega: um PDF só, nenhum put a mais', async () => {
+    const t = setup();
+    t.payments.seed(t.payment);
+    t.provider.charges.set(REF, t.paidCharge);
+
+    for (let i = 0; i < 5; i++) expect((await t.post()).status).toBe(200);
+
+    expect(t.files.putCalls).toHaveLength(1);
+    expect(t.files.keys()).toEqual([(await t.orders.findById(t.order.id))?.pdfKey]);
+  });
+});
+
+describe('POST /api/webhooks/pix: logs da entrega', () => {
+  it('delivery.started (só order_id) sai antes da geração, para denunciar morte por CPU', async () => {
+    const t = setup();
+    t.payments.seed(t.payment);
+    t.provider.charges.set(REF, t.paidCharge);
+    // Se o Worker morresse durante o put, o único rastro seria o delivery.started.
+    let eventosNoPut: unknown[] = [];
+    t.files.beforePut = async () => {
+      eventosNoPut = logLines().map((l) => l.event);
+    };
+
+    await t.post();
+
+    expect(eventosNoPut).toContain('delivery.started');
+    expect(logLines()).toContainEqual({
+      level: 'info',
+      event: 'delivery.started',
+      order_id: t.order.id,
+    });
+  });
+
+  it('banco falha no markDelivered e o PDF não sai do R2: 200, delivery.failed + orphan_pdf', async () => {
+    const t = setup();
+    t.payments.seed(t.payment);
+    t.provider.charges.set(REF, t.paidCharge);
+    vi.spyOn(t.orders, 'markDelivered').mockRejectedValueOnce(new Error('D1'));
+    t.files.failOnDelete = new Error('R2 fora');
+
+    const res = await t.post();
+
+    expect(res.status).toBe(200);
+    expect(logLines()).toContainEqual(
+      expect.objectContaining({ level: 'error', event: 'delivery.failed', stage: 'database' }),
+    );
+    expect(logLines()).toContainEqual({
+      level: 'error',
+      event: 'delivery.orphan_pdf',
+      order_id: t.order.id,
+    });
+    expect(allLogText()).not.toContain('pdf/');
+  });
+
+  it('pedido apagado no meio e o PDF não sai do R2: 200, delivery.skipped + orphan_pdf', async () => {
+    const t = setup();
+    t.payments.seed(t.payment);
+    t.provider.charges.set(REF, t.paidCharge);
+    t.files.beforePut = async () => {
+      await t.orders.erasePersonalData({ id: t.order.id, status: 'paid', pdfKey: null });
+    };
+    t.files.failOnDelete = new Error('R2 fora');
+
+    const res = await t.post();
+
+    expect(res.status).toBe(200);
+    expect(logLines()).toContainEqual({
+      level: 'warn',
+      event: 'delivery.skipped',
+      order_id: t.order.id,
+      error: 'order_changed',
+    });
+    expect(logLines()).toContainEqual({
+      level: 'error',
+      event: 'delivery.orphan_pdf',
+      order_id: t.order.id,
+    });
   });
 });

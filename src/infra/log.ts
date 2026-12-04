@@ -25,8 +25,11 @@ export interface LogFields {
   error?: string;
   component?: string;
   duration_ms?: number;
-  /** Etapa da limpeza que falhou (`cron.purge_failed`): `storage` ou `database`. */
-  stage?: 'storage' | 'database';
+  /**
+   * Etapa que falhou: na limpeza (`cron.purge_failed`), `storage` ou `database`; na
+   * entrega do PDF (`delivery.failed`), também `generate`.
+   */
+  stage?: 'generate' | 'storage' | 'database';
   /** Contagens da limpeza (`cron.purge_done`, `cron.purge_capped`). */
   erased?: number;
   skipped?: number;

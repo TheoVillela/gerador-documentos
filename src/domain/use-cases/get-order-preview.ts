@@ -4,7 +4,7 @@
  * A prévia é gerada sob demanda a cada pedido e nunca é guardada (nem no R2): ela é
  * barata de gerar e guardar só aumentaria o que precisa ser apagado pela LGPD.
  */
-import { isExpired } from '../orders';
+import { isAccessible } from '../orders';
 import type { Clock, OrderRepository } from '../ports';
 import type { TemplateCatalog } from '../templates';
 import { findOrderByToken } from './get-order';
@@ -40,9 +40,7 @@ export async function getOrderPreview(
   const now = deps.clock.now();
   // Venceu o prazo (48 h sem pagamento, 30 dias pago, ou já `expired`) mas o cron
   // ainda não limpou: trata como já apagado.
-  if (isExpired(order, now) || order.formData === null) {
-    return { ok: false, error: 'not_found' };
-  }
+  if (!isAccessible(order, now)) return { ok: false, error: 'not_found' };
   const formData = order.formData;
 
   try {

@@ -594,15 +594,23 @@ describe('contrato de aluguel: todas as combinações de opções', () => {
     },
   );
 
-  it('a prévia de qualquer combinação da mesma finalidade é idêntica byte a byte', async () => {
-    for (const purpose of PURPOSES.map((p) => p.value)) {
-      const hashes = new Set<string>();
-      for (const combo of ALL.filter((c) => c.purpose === purpose && c.dueDay !== 1)) {
-        hashes.add(sha256(await generate(validInput(combo), true)));
+  // Timeout explícito: gera centenas de prévias em série (todas as combinações de cada
+  // finalidade). Leva ~2,5 s sozinho, mas estourava os 5 s padrão com a suíte inteira
+  // rodando em paralelo (CPU disputada). A verificação é a mesma; só o prazo cresceu.
+  const PREVIEW_IDENTITY_TIMEOUT_MS = 30_000;
+  it(
+    'a prévia de qualquer combinação da mesma finalidade é idêntica byte a byte',
+    async () => {
+      for (const purpose of PURPOSES.map((p) => p.value)) {
+        const hashes = new Set<string>();
+        for (const combo of ALL.filter((c) => c.purpose === purpose && c.dueDay !== 1)) {
+          hashes.add(sha256(await generate(validInput(combo), true)));
+        }
+        expect(hashes.size, purpose).toBe(1);
       }
-      expect(hashes.size, purpose).toBe(1);
-    }
-  });
+    },
+    PREVIEW_IDENTITY_TIMEOUT_MS,
+  );
 });
 
 describe('contrato de aluguel: texto digitado com pontuação, aspas e parênteses no fim', () => {

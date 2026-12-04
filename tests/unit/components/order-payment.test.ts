@@ -78,7 +78,16 @@ class FakeInput extends FakeElement {
   }
 }
 
-const VIEWS = ['loading', 'not-found', 'error', 'content', 'checkout', 'pix', 'paid'] as const;
+const VIEWS = [
+  'loading',
+  'not-found',
+  'error',
+  'content',
+  'checkout',
+  'pix',
+  'preparing',
+  'ready',
+] as const;
 const AGORA = new Date('2026-12-04T15:00:00.000Z');
 const EXPIRES = new Date(AGORA.getTime() + 30 * 60 * 1000);
 const SITE_KEY = '1x00000000000000000000AA';
@@ -116,6 +125,10 @@ function buildPage() {
     'pix-status-text': new FakeElement(),
     'pix-new': new FakeButton(),
     'pix-check': new FakeButton(),
+    download: new FakeButton(),
+    'download-status': new FakeElement(),
+    'download-error': new FakeElement(),
+    'download-deadline': new FakeElement(),
   };
   const root = {
     dataset: {
@@ -324,7 +337,7 @@ describe('/pedido: etapa do e-mail', () => {
     expect(page.els['email-error']?.textContent).toContain('e-mail');
   });
 
-  it('409: pedido já pago → "Pagamento confirmado"', async () => {
+  it('409: pedido já pago → segue para a entrega ("Preparando o seu documento...")', async () => {
     const page = await openCheckout({
       '/api/orders/current/checkout': () => json({ error: 'already_paid' }, 409),
     });
@@ -332,7 +345,7 @@ describe('/pedido: etapa do e-mail', () => {
 
     await submit(page);
 
-    expect(page.visible()).toEqual(['paid']);
+    expect(page.visible()).toEqual(['preparing']);
   });
 
   it('404: pedido sumiu → "não encontrado"', async () => {
@@ -385,7 +398,7 @@ describe('/pedido: tela do Pix', () => {
     expect((page.els['pix-code'] as FakeInput).value).toBe(BR_CODE);
   });
 
-  it('consulta o status a cada 5 s e mostra "Pagamento confirmado" quando vira paid', async () => {
+  it('consulta o status a cada 5 s e segue para a entrega quando vira paid', async () => {
     let status = 'awaiting_payment';
     const page = await openPix({
       '/api/orders/current': () => json({ ...SUMMARY, status }),
@@ -403,11 +416,12 @@ describe('/pedido: tela do Pix', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     await settle();
 
-    expect(page.visible()).toEqual(['paid']);
-    expect(page.els.paid?.querySelector('h1')?.focused).toBe(true);
-    // Depois de confirmado, para de consultar.
+    expect(page.visible()).toEqual(['preparing']);
+    expect(page.els.preparing?.querySelector('h1')?.focused).toBe(true);
+    // Depois de confirmado, a espera do Pix para; a da entrega tem teto próprio (~1 min).
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
     const depois = consultas();
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(consultas()).toBe(depois);
   });
 
@@ -487,21 +501,32 @@ describe('/pedido: tela do Pix', () => {
 });
 
 describe('/pedido: pedido já pago ao abrir', () => {
-  it.each(['paid', 'delivered'])(
-    'status %s → "Pagamento confirmado", sem prévia',
-    async (status) => {
-      const browser = installBrowser(`#${token}`, {
-        '/api/orders/current': () => json({ ...SUMMARY, status }),
-      });
-      const page = buildPage();
+  it('delivered → direto para "Seu documento está pronto.", sem prévia', async () => {
+    const browser = installBrowser(`#${token}`, {
+      '/api/orders/current': () => json({ ...SUMMARY, status: 'delivered' }),
+    });
+    const page = buildPage();
 
-      initOrderPage(page.root);
-      await settle();
+    initOrderPage(page.root);
+    await settle();
 
-      expect(page.visible()).toEqual(['paid']);
-      expect(browser.fetchFake).toHaveBeenCalledOnce();
-    },
-  );
+    expect(page.visible()).toEqual(['ready']);
+    expect(browser.fetchFake).toHaveBeenCalledOnce();
+  });
+
+  it('paid → "Preparando o seu documento...", sem prévia', async () => {
+    const browser = installBrowser(`#${token}`, {
+      '/api/orders/current': () => json({ ...SUMMARY, status: 'paid' }),
+    });
+    const page = buildPage();
+
+    initOrderPage(page.root);
+    await settle();
+
+    expect(page.visible()).toEqual(['preparing']);
+    const urls = browser.fetchFake.mock.calls.map(([url]) => String(url));
+    expect(urls).not.toContain('/api/orders/current/preview');
+  });
 });
 
 describe('/pedido: nada vaza no console', () => {
@@ -649,7 +674,7 @@ describe('/pedido: consulta do status', () => {
     expect(consultasDeStatus(page.fetchFake)).toBe(antes + 1);
   });
 
-  it('status delivered também mostra "Pagamento confirmado"', async () => {
+  it('status delivered: vai direto para "pronto"', async () => {
     const page = await abrirPix({
       '/api/orders/current': depoisDaCarga(() => json({ ...SUMMARY, status: 'delivered' })),
     });
@@ -657,7 +682,7 @@ describe('/pedido: consulta do status', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     await settle();
 
-    expect(page.visible()).toEqual(['paid']);
+    expect(page.visible()).toEqual(['ready']);
   });
 
   it.each([
@@ -708,7 +733,7 @@ describe('/pedido: consulta do status', () => {
     expect(page.els['pix-check']?.hidden).toBe(false);
   });
 
-  it('pagamento que cai na folga depois do vencimento ainda vira "Pagamento confirmado"', async () => {
+  it('pagamento que cai na folga depois do vencimento ainda segue para a entrega', async () => {
     let status = 'awaiting_payment';
     const page = await abrirPix({ '/api/orders/current': () => json({ ...SUMMARY, status }) });
 
@@ -720,7 +745,7 @@ describe('/pedido: consulta do status', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     await settle();
 
-    expect(page.visible()).toEqual(['paid']);
+    expect(page.visible()).toEqual(['preparing']);
   });
 
   it('no teto de consultas (Pix longo) para e mostra "Verificar pagamento"; o botão retoma', async () => {
@@ -743,7 +768,7 @@ describe('/pedido: consulta do status', () => {
     status = 'paid';
     page.els['pix-check']?.click();
     await settle();
-    expect(page.visible()).toEqual(['paid']);
+    expect(page.visible()).toEqual(['preparing']);
   });
 
   it('aba oculta durante a consulta em andamento: não agenda a próxima até a aba voltar', async () => {

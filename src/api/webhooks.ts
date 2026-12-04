@@ -16,6 +16,7 @@ import {
   type HandlePaymentWebhookResult,
 } from '../domain/use-cases/handle-payment-webhook';
 import type { AppEnv } from './app-env';
+import { deliverAndLog, runAfterResponse } from './delivery';
 import { log } from '../infra/log';
 
 /** Um aviso do Mercado Pago tem poucas centenas de bytes. */
@@ -78,6 +79,10 @@ webhooksRoutes.post(
 
     const result = await handlePaymentWebhook(providerRef, deps);
     logOutcome(result, providerRef);
+    if (result.outcome === 'confirmed') {
+      // PDF depois da resposta: a entrega nunca muda o status HTTP do webhook (ver delivery.ts).
+      await runAfterResponse(c, deliverAndLog(result.orderId, deps));
+    }
     return RETRY_OUTCOMES.has(result.outcome)
       ? c.json({ error: result.outcome }, 503)
       : c.json({ ok: true });

@@ -140,10 +140,15 @@ describe('Webhook Pix com D1 real', () => {
     );
   }
 
+  /**
+   * Eventos da confirmação do pagamento. Os da entrega do PDF (que roda depois da
+   * confirmação e aqui falha, porque o pedido fictício não é um recibo válido) ficam de
+   * fora: a entrega tem os testes dela em delivery-api.test.ts.
+   */
   function events(): string[] {
-    return logs.flatMap((spy) =>
-      spy.mock.calls.map((args) => String(JSON.parse(String(args[0])).event)),
-    );
+    return logs
+      .flatMap((spy) => spy.mock.calls.map((args) => String(JSON.parse(String(args[0])).event)))
+      .filter((e) => !e.startsWith('delivery.') && e !== 'order.delivered');
   }
 
   it('assinatura válida + API paga: pedido e pagamento pagos', async () => {

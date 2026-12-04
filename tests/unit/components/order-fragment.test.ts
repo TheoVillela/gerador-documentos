@@ -84,6 +84,18 @@ describe('parseOrderSummary', () => {
       status: 'draft',
       templateId: 'recibo',
       priceCents: 990,
+      expiresAt: new Date('2027-01-02T00:00:00.000Z'),
+    });
+  });
+
+  it.each([
+    ['ausente', undefined],
+    ['número', 123],
+    ['data inválida', 'amanhã'],
+  ])('expiresAt %s: resumo continua válido, prazo null', (_, expiresAt) => {
+    expect(parseOrderSummary({ ...body, expiresAt })).toMatchObject({
+      status: 'draft',
+      expiresAt: null,
     });
   });
 
