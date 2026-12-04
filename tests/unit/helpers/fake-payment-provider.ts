@@ -4,6 +4,8 @@ import {
   type CreatePixChargeInput,
   type PaymentProvider,
   type PixCharge,
+  type WebhookRequest,
+  type WebhookVerification,
 } from '../../../src/domain/payments/provider';
 
 /**
@@ -48,11 +50,27 @@ export class FakePaymentProvider implements PaymentProvider {
     return structuredClone(charge);
   }
 
-  async getCharge(): Promise<ChargeStatus> {
-    throw new Error('getCharge is not used by these tests');
+  /**
+   * O que a "API" responde em `getCharge`, por `providerRef`: a cobrança ou um erro a lançar.
+   * Ref sem entrada → `http_error` 404, como o gateway.
+   */
+  readonly charges = new Map<string, ChargeStatus | Error>();
+  /** `providerRef` de cada `getCharge`, em ordem. */
+  readonly getChargeCalls: string[] = [];
+  /** O que `verifyWebhook` devolve (padrão: recusa tudo). */
+  webhookResult: WebhookVerification = { ok: false, reason: 'secret_missing' };
+  readonly webhookRequests: WebhookRequest[] = [];
+
+  async getCharge(providerRef: string): Promise<ChargeStatus> {
+    this.getChargeCalls.push(providerRef);
+    const charge = this.charges.get(providerRef);
+    if (charge === undefined) throw new PaymentProviderError('http_error', 404);
+    if (charge instanceof Error) throw charge;
+    return structuredClone(charge);
   }
 
-  async verifyWebhook(): Promise<null> {
-    return null;
+  async verifyWebhook(request: WebhookRequest): Promise<WebhookVerification> {
+    this.webhookRequests.push(structuredClone(request));
+    return this.webhookResult;
   }
 }

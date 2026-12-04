@@ -42,7 +42,9 @@ export class D1PaymentRepository implements PaymentRepository {
   /**
    * Dois UPDATEs num `batch` (o D1 roda o batch numa transação), NESTA ordem:
    * 1. pedido `awaiting_payment → paid`, só se o pagamento dele ainda estiver `pending`
-   *    (ou seja, só a primeira chamada para este `providerRef` pode mexer no pedido);
+   *    (ou seja, só a primeira chamada para este `providerRef` pode mexer no pedido) e se
+   *    `payments.amount_cents = orders.price_cents` (subconsulta correlacionada; o caso de
+   *    uso já conferiu o valor pago contra `amount_cents`, isto fecha o elo até o pedido);
    * 2. pagamento `pending → paid` (o dinheiro entrou: o registro reflete isso).
    * A ordem importa: se o pedido checasse o pagamento depois do passo 2, um webhook
    * repetido (pagamento já `paid`) poderia mudar o pedido e devolver `already_processed`.
@@ -51,7 +53,13 @@ export class D1PaymentRepository implements PaymentRepository {
     const pendingPaymentOrderIds = this.db
       .select({ id: payments.orderId })
       .from(payments)
-      .where(and(eq(payments.providerRef, providerRef), eq(payments.status, 'pending')));
+      .where(
+        and(
+          eq(payments.providerRef, providerRef),
+          eq(payments.status, 'pending'),
+          eq(payments.amountCents, orders.priceCents),
+        ),
+      );
 
     const [orderResult, paymentResult] = await this.db.batch([
       this.db
@@ -67,12 +75,25 @@ export class D1PaymentRepository implements PaymentRepository {
     ]);
 
     if (changesOf(paymentResult) === 1) {
-      return changesOf(orderResult) === 1 ? 'confirmed' : 'order_not_payable';
+      if (changesOf(orderResult) === 1) return 'confirmed';
+      // Caminho raro: lê o pedido só para dizer o porquê (valor divergente ou status).
+      return (await this.orderPriceDiffers(providerRef)) ? 'price_mismatch' : 'order_not_payable';
     }
 
     // Nada mudou: lê o pagamento só para dizer o porquê (caminho raro).
     const payment = await this.findByProviderRef(providerRef);
     if (!payment) return 'unknown_payment';
     return payment.status === 'paid' ? 'already_processed' : 'payment_not_pending';
+  }
+
+  /** O pedido ainda aguardava pagamento, mas com `price_cents` diferente do pagamento? */
+  private async orderPriceDiffers(providerRef: string): Promise<boolean> {
+    const payment = await this.findByProviderRef(providerRef);
+    if (!payment) return false;
+    const order = await this.db.query.orders.findFirst({
+      where: eq(orders.id, payment.orderId),
+      columns: { status: true, priceCents: true },
+    });
+    return order?.status === 'awaiting_payment' && order.priceCents !== payment.amountCents;
   }
 }

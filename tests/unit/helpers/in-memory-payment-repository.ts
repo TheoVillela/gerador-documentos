@@ -1,13 +1,17 @@
 import type { Payment } from '../../../src/domain/payments/payment';
 import type { ConfirmPaymentResult, PaymentRepository } from '../../../src/domain/ports';
+import type { InMemoryOrderRepository } from './in-memory-order-repository';
 
 /**
  * Repositório de pagamentos em memória, para testes de unidade e de API.
  * Guarda cópias e aplica o UNIQUE de `providerRef`, como o D1.
- * `confirmPayment` não é usado pelo checkout: só o necessário para cumprir a porta.
+ * `confirmPayment` precisa do repositório de pedidos (passe no construtor): imita a
+ * transação do D1 (pagamento e pedido mudam juntos, sem `await` no meio).
  */
 export class InMemoryPaymentRepository implements PaymentRepository {
   private readonly rows: Payment[] = [];
+
+  constructor(private readonly orders?: InMemoryOrderRepository) {}
 
   async create(payment: Payment): Promise<void> {
     if (!(await this.createIfNew(payment))) {
@@ -30,8 +34,19 @@ export class InMemoryPaymentRepository implements PaymentRepository {
     return this.rows.filter((p) => p.orderId === orderId).map((p) => structuredClone(p));
   }
 
-  async confirmPayment(): Promise<ConfirmPaymentResult> {
-    throw new Error('confirmPayment is not used by these tests');
+  /** Calls recebidas, em ordem (o teste confere que nada confirmou). */
+  readonly confirmCalls: { providerRef: string; paidAt: Date }[] = [];
+
+  async confirmPayment(providerRef: string, paidAt: Date): Promise<ConfirmPaymentResult> {
+    this.confirmCalls.push({ providerRef, paidAt: new Date(paidAt) });
+    if (!this.orders) throw new Error('InMemoryPaymentRepository needs the orders repository');
+    const payment = this.rows.find((p) => p.providerRef === providerRef);
+    if (!payment) return 'unknown_payment';
+    if (payment.status === 'paid') return 'already_processed';
+    if (payment.status !== 'pending') return 'payment_not_pending';
+    payment.status = 'paid';
+    payment.paidAt = new Date(paidAt);
+    return this.orders.markPaidIfAwaiting(payment.orderId, payment.amountCents);
   }
 
   /** Para os testes: todos os pagamentos gravados (cópias). */

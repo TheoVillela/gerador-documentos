@@ -10,7 +10,10 @@
   // Segredos obrigatórios (valores via `wrangler secret put`; localmente, .dev.vars).
   // Declarar aqui faz o `wrangler types` gerar o Env sem depender do .dev.vars (o CI não tem).
   // MERCADOPAGO_ACCESS_TOKEN: Access Token do Mercado Pago (de TESTE fora de produção).
-  "secrets": { "required": ["TURNSTILE_SECRET_KEY", "MERCADOPAGO_ACCESS_TOKEN"] },
+  // MERCADOPAGO_WEBHOOK_SECRET: assinatura secreta do webhook (x-signature) da aplicação.
+  "secrets": {
+    "required": ["TURNSTILE_SECRET_KEY", "MERCADOPAGO_ACCESS_TOKEN", "MERCADOPAGO_WEBHOOK_SECRET"],
+  },
   // Hostnames aceitos na resposta do Turnstile (separados por vírgula). Vazio = todo
   // captcha é recusado (falha fechada). PLACEHOLDER: preencher com o domínio de
   // produção quando ele for decidido. Localmente, o .dev.vars sobrescreve (ver .dev.vars.example).
@@ -39,7 +42,14 @@
     "staging": {
       "name": "gerador-documentos-staging",
       // MERCADOPAGO_ACCESS_TOKEN: Access Token do Mercado Pago (de TESTE fora de produção).
-      "secrets": { "required": ["TURNSTILE_SECRET_KEY", "MERCADOPAGO_ACCESS_TOKEN"] },
+      // MERCADOPAGO_WEBHOOK_SECRET: assinatura secreta do webhook da aplicação de teste.
+      "secrets": {
+        "required": [
+          "TURNSTILE_SECRET_KEY",
+          "MERCADOPAGO_ACCESS_TOKEN",
+          "MERCADOPAGO_WEBHOOK_SECRET",
+        ],
+      },
       // "vars" não são herdadas. PLACEHOLDER: o hostname do staging (*.workers.dev ou
       // subdomínio) quando a conta Cloudflare existir (issue do staging).
       "vars": { "TURNSTILE_ALLOWED_HOSTNAMES": "", "PURGE_MAX_ORDERS_PER_RUN": "40" },

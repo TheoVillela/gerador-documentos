@@ -44,7 +44,12 @@ export const buildDeps: BuildDeps = (env) => {
     orders: new D1OrderRepository(db),
     payments: new D1PaymentRepository(db),
     // Sem o segredo, só o checkout falha (500 + log), na primeira chamada ao gateway.
-    paymentProvider: new MercadoPagoProvider({ accessToken: env.MERCADOPAGO_ACCESS_TOKEN }),
+    // Sem o segredo do webhook, só o webhook recusa tudo (401 + log warn).
+    paymentProvider: new MercadoPagoProvider({
+      accessToken: env.MERCADOPAGO_ACCESS_TOKEN,
+      webhookSecret: env.MERCADOPAGO_WEBHOOK_SECRET,
+      now: () => systemClock.now(),
+    }),
     files: new R2FileStorage(env.FILES),
     clock: systemClock,
     captcha: new TurnstileVerifier({
