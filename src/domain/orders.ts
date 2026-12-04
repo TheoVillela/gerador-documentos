@@ -106,6 +106,18 @@ export function isExpired(order: RetentionFields, now: Date): boolean {
   return retentionDeadline(order).getTime() <= now.getTime();
 }
 
+/** Pedido que ainda tem os dados do formulário (o que a prévia e a entrega precisam). */
+export type AccessibleOrder = Order & { formData: Record<string, unknown> };
+
+/**
+ * Regra única de acesso ao conteúdo do pedido (prévia, entrega e download): dentro do
+ * prazo de retenção e com os dados ainda guardados. Vencido mas ainda não limpo pelo
+ * cron conta como apagado. Quem chama responde o mesmo 404 de "não existe".
+ */
+export function isAccessible(order: Order, now: Date): order is AccessibleOrder {
+  return !isExpired(order, now) && order.formData !== null;
+}
+
 export interface NewDraftOrderInput {
   id: string;
   tokenHash: string;

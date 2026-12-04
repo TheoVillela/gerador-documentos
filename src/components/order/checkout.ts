@@ -90,7 +90,7 @@ export function shouldKeepPolling(expiresAt: Date, now: Date, polls: number): bo
   return now.getTime() < expiresAt.getTime() + POLL_GRACE_AFTER_EXPIRY_MS;
 }
 
-/** Status do pedido que encerram a espera com "Pagamento confirmado". */
+/** Status do pedido que encerram a espera do Pix (segue para a entrega do PDF). */
 export function isPaidStatus(status: string): boolean {
   return status === 'paid' || status === 'delivered';
 }

@@ -14,9 +14,11 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { checkoutOrder } from '../domain/use-cases/checkout-order';
 import { createOrder } from '../domain/use-cases/create-order';
+import { downloadOrder } from '../domain/use-cases/download-order';
 import { getOrderSummary } from '../domain/use-cases/get-order';
 import { getOrderPreview } from '../domain/use-cases/get-order-preview';
 import type { AppEnv } from './app-env';
+import { logDelivered, logDeliveryFailure, logOrphan } from './delivery';
 import { errorName, log } from '../infra/log';
 
 /** Bem acima do maior formulário válido; o corpo é cortado ANTES de interpretar o JSON. */
@@ -164,6 +166,56 @@ ordersRoutes.get('/current/preview', async (c) => {
     'Content-Type': 'application/pdf',
     // `inline`: abre no visualizador do navegador. Nome fixo, nunca dado da pessoa.
     'Content-Disposition': `inline; filename="${result.filename}"`,
+    'X-Content-Type-Options': 'nosniff',
+  });
+});
+
+/** Quanto a tela espera antes de tentar o download de novo, quando a entrega falhou. */
+export const DOWNLOAD_RETRY_AFTER_SECONDS = 10;
+
+/**
+ * PDF final. Só pedido pago, dentro do prazo e com dados; o resto é o mesmo 404 (não
+ * revela se o pedido existe nem em que status está). `paid` sem PDF: entrega aqui mesmo.
+ */
+ordersRoutes.get('/current/download', async (c) => {
+  // Falha do banco não é capturada aqui: vai para o onError global, como nas outras rotas.
+  const result = await downloadOrder(bearerToken(c), c.var.deps);
+  if (!result.ok) {
+    if (result.error === 'not_found') return c.json({ error: 'not_found' }, 404);
+    if (result.error === 'file_missing') {
+      // `delivered` sem o objeto no storage: não deveria acontecer (bug ou apagado por fora).
+      log.error({ event: 'download.file_missing', order_id: result.orderId });
+      return c.json({ error: 'internal_error' }, 500);
+    }
+    if (result.error === 'order_changed') {
+      log.warn({ event: 'delivery.skipped', order_id: result.orderId, error: result.error });
+      if (result.orphanCleanupFailed) logOrphan(result.orderId);
+    } else {
+      logDeliveryFailure(result);
+      // Geração falhou: o mesmo dado com o mesmo template falha de novo. Não adianta
+      // "tente de novo": código próprio, e a tela manda falar com o suporte.
+      if (result.stage === 'generate') return c.json({ error: 'delivery_failed' }, 500);
+    }
+    // Storage, banco ou pedido mudando: passageiro, a próxima tentativa refaz.
+    c.header('Retry-After', String(DOWNLOAD_RETRY_AFTER_SECONDS));
+    return c.json({ error: 'delivery_pending' }, 503);
+  }
+  if (result.deliveredNow) {
+    logDelivered({
+      id: result.orderId,
+      templateId: result.templateId,
+      templateVersion: result.templateVersion,
+    });
+  }
+  if (result.orphanCleanupFailed) logOrphan(result.orderId);
+  log.info({ event: 'order.downloaded', order_id: result.orderId });
+  // A cópia é necessária: o Hono só aceita `Uint8Array<ArrayBuffer>` e a porta devolve
+  // `Uint8Array<ArrayBufferLike>` (que pode ser SharedArrayBuffer). Estreitar a porta mexeria em
+  // todos os fakes de storage; o PDF tem poucos KB.
+  return c.body(new Uint8Array(result.pdf), 200, {
+    'Content-Type': 'application/pdf',
+    // `attachment`: baixa o arquivo. Nome fixo pelo documento, nunca dado da pessoa.
+    'Content-Disposition': `attachment; filename="${result.filename}"`,
     'X-Content-Type-Options': 'nosniff',
   });
 });

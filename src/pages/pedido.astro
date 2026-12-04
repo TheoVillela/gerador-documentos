@@ -1,6 +1,6 @@
 ---
 /**
- * Prévia, pagamento com Pix e confirmação do pedido. Estática: o conteúdo vem da API,
+ * Prévia, pagamento com Pix, confirmação e download do pedido. Estática: o conteúdo vem da API,
  * com o token lido do fragmento (`/pedido#<token>`) por um script do próprio site.
  * O único script de fora é o Turnstile (Cloudflare), carregado só na etapa de pagamento.
  */
@@ -217,14 +217,32 @@ const directory = JSON.stringify(
       </button>
     </section>
 
-    <section data-el="paid" hidden>
-      <p class="eyebrow">Pagamento</p>
-      <h1 tabindex="-1">
-        Pagamento <span class="accent">confirmado.</span>
-      </h1>
+    <section data-el="preparing" hidden>
+      <p class="eyebrow">Pagamento confirmado</p>
+      <h1 tabindex="-1">Preparando o seu documento...</h1>
       <div class="order__status">
-        <p>Recebemos o seu Pix. Estamos preparando o seu documento.</p>
+        <p>Recebemos o seu Pix. Em instantes o PDF fica pronto para baixar.</p>
       </div>
+      <div class="order__actions" data-el="preparing-actions" hidden>
+        <p class="muted small">Está demorando? Toque para gerar e baixar agora.</p>
+        <button type="button" class="button button--block" data-el="preparing-download">
+          Baixar PDF
+        </button>
+        <p class="order__error" data-el="preparing-download-error" role="alert"></p>
+      </div>
+    </section>
+
+    <section data-el="ready" hidden>
+      <p class="eyebrow">Pagamento confirmado</p>
+      <h1 tabindex="-1">
+        Seu documento está <span class="accent">pronto.</span>
+      </h1>
+      <button type="button" class="button button--block" data-el="download">
+        Baixar PDF
+      </button>
+      <p class="muted small" data-el="download-status" aria-live="polite"></p>
+      <p class="order__error" data-el="download-error" role="alert"></p>
+      <p class="muted small" data-el="download-deadline"></p>
     </section>
   </div>
 </Base>
@@ -375,7 +393,8 @@ const directory = JSON.stringify(
     font-size: 13px;
   }
 
-  .order__error:empty {
+  .order__error:empty,
+  .order p.muted:empty {
     display: none;
   }
 
@@ -465,6 +484,16 @@ const directory = JSON.stringify(
   }
 
   .order button[hidden] {
+    display: none;
+  }
+
+  .order__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .order__actions[hidden] {
     display: none;
   }
 </style>

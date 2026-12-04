@@ -1,5 +1,5 @@
 /**
- * Página /pedido: prévia, pagamento com Pix e espera da confirmação.
+ * Página /pedido: prévia, pagamento com Pix, espera da confirmação e download do PDF.
  *
  * O token fica SÓ nesta variável de módulo: sai da barra de endereço com
  * `history.replaceState` assim que é lido, não vai para log, console, storage nem
@@ -11,6 +11,7 @@
  * DEPOIS do `replaceState`: nessa hora o token já não está na URL.
  */
 import { formatBrl } from '../../domain/format/br';
+import { initDelivery } from './delivery';
 import { parseOrderSummary, parseTemplateDirectory, readTokenFromHash } from './fragment';
 import { initPayment } from './payment';
 
@@ -24,7 +25,8 @@ export const VIEWS = [
   'content',
   'checkout',
   'pix',
-  'paid',
+  'preparing',
+  'ready',
 ] as const;
 export type View = (typeof VIEWS)[number];
 
@@ -47,11 +49,15 @@ export function initOrderPage(root: HTMLElement): void {
 
   const headers = () => ({ authorization: `Bearer ${token ?? ''}` });
 
+  const delivery = initDelivery({ el, show, headers });
+
   initPayment({
     el,
     show,
     headers,
     siteKey: root.dataset.turnstileSiteKey ?? '',
+    // Confirmado pelo webhook: a entrega confere se o PDF já está pronto.
+    onPaid: () => delivery.open({ status: 'paid', expiresAt: null }),
   });
 
   const load = async () => {
@@ -94,8 +100,9 @@ export function initOrderPage(root: HTMLElement): void {
     const fix = el('fix');
     if (fix instanceof HTMLAnchorElement) fix.href = doc?.path ?? '/';
 
+    // Já pago: direto para o download (a prévia com marca d'água não serve mais).
     if (summary.status === 'paid' || summary.status === 'delivered') {
-      show('paid');
+      delivery.open(summary);
       return;
     }
     show('content');

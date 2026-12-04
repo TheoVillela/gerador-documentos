@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isAccessible,
   InvalidTransitionError,
   ORDER_STATUSES,
   RETENTION_DAYS,
@@ -255,6 +256,47 @@ describe('isExpired e retentionDeadline: pedido não pago vence em 48 h', () => 
     const { clock, order } = created('expired');
 
     expect(isExpired(order, clock.now())).toBe(true);
+  });
+});
+
+describe('isAccessible: regra única da prévia, da entrega e do download', () => {
+  const CREATED = '2026-03-01T08:30:00.000Z';
+  function created(overrides: Partial<Order> = {}) {
+    const clock = new FakeClock(CREATED);
+    const order: Order = { ...newDraftOrder(draftInput({ now: clock.now() })), ...overrides };
+    return { clock, order };
+  }
+
+  it.each(['draft', 'awaiting_payment', 'paid', 'delivered'] as const)(
+    '%s dentro do prazo e com dados: acessível',
+    (status) => {
+      const { clock, order } = created({ status });
+      expect(isAccessible(order, clock.now())).toBe(true);
+    },
+  );
+
+  it('expired: nunca acessível', () => {
+    const { clock, order } = created({ status: 'expired' });
+    expect(isAccessible(order, clock.now())).toBe(false);
+  });
+
+  it('dados já apagados (formData null): não acessível', () => {
+    const { clock, order } = created({ status: 'paid', formData: null });
+    expect(isAccessible(order, clock.now())).toBe(false);
+  });
+
+  it('pago: acessível até 30 dias menos 1 ms; em 30 dias exatos, não', () => {
+    const { clock, order } = created({ status: 'delivered' });
+    clock.advance(THIRTY_DAYS_MS - 1);
+    expect(isAccessible(order, clock.now())).toBe(true);
+    clock.advance(1);
+    expect(isAccessible(order, clock.now())).toBe(false);
+  });
+
+  it('não pago: deixa de ser acessível em 48 h', () => {
+    const { clock, order } = created({ status: 'awaiting_payment' });
+    clock.advance(FORTY_EIGHT_HOURS_MS);
+    expect(isAccessible(order, clock.now())).toBe(false);
   });
 });
 
