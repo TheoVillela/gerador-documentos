@@ -24,6 +24,7 @@ import { isValidTokenFormat } from '../../../src/domain/token';
 import type { FieldMeta } from '../../../src/domain/validation/fields';
 import { templates } from '../../../src/templates';
 import { FakeClock } from '../helpers/fake-clock';
+import { FakePaymentProvider } from '../helpers/fake-payment-provider';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import { FakeCaptcha } from '../../helpers/order-fixtures';
 
@@ -32,6 +33,7 @@ function setup(captchaResult: CaptchaResult = 'ok') {
   const deps: Deps = {
     orders: new InMemoryOrderRepository(),
     payments: {} as PaymentRepository,
+    paymentProvider: new FakePaymentProvider(),
     files: {} as FileStorage,
     clock: new FakeClock('2026-12-03T15:00:00.000Z'),
     captcha,

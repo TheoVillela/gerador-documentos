@@ -5,14 +5,15 @@
  * `csp` escolhe o que a página pode carregar além do próprio site:
  * - `none` (padrão): nada de fora, nenhum iframe, nenhum plugin;
  * - `turnstile`: script e iframe do Turnstile (só nas páginas com formulário);
- * - `preview`: iframe `blob:` para mostrar o PDF da prévia (/pedido).
+ * - `order`: /pedido. Iframe `blob:` para o PDF da prévia + script e iframe do Turnstile
+ *   (etapa de pagamento). O QR Code do Pix é um `data:` (o `img-src` global já aceita).
  */
 import { Font } from 'astro:assets';
 
 interface Props {
   title: string;
   description: string;
-  csp?: 'none' | 'turnstile' | 'preview';
+  csp?: 'none' | 'turnstile' | 'order';
   /** Páginas privadas (ex.: /pedido) não entram nos buscadores. */
   noindex?: boolean;
 }
@@ -29,9 +30,13 @@ if (policy) {
   if (csp === 'turnstile') {
     policy.insertScriptResource(TURNSTILE_ORIGIN);
     policy.insertDirective(`frame-src ${TURNSTILE_ORIGIN}`);
-  } else if (csp === 'preview') {
+  } else if (csp === 'order') {
     // O PDF da prévia vira um blob: URL local num <iframe>; nada sai para terceiros.
-    policy.insertDirective('frame-src blob:');
+    // O Turnstile entra aqui porque o checkout tem captcha. É da Cloudflare, que já opera
+    // toda a infraestrutura (e termina o TLS): não é um terceiro novo. O script só é
+    // carregado na etapa de pagamento, depois de o token sair da URL (replaceState).
+    policy.insertScriptResource(TURNSTILE_ORIGIN);
+    policy.insertDirective(`frame-src blob: ${TURNSTILE_ORIGIN}`);
   } else {
     policy.insertDirective("frame-src 'none'");
   }

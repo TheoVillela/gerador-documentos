@@ -5,7 +5,8 @@
 # - aqui, o que um <meta> não consegue: frame-ancestors (ninguém nos põe num iframe);
 # - no <meta> de cada página, gerado pelo Astro (security.csp no astro.config.mjs):
 #   default-src, script-src/style-src com os hashes dos inline, frame-src e object-src
-#   por página (Turnstile só nas páginas de formulário; blob: só no /pedido).
+#   por página (Turnstile nas páginas de documento e no /pedido, na etapa de pagamento;
+#   blob: só no /pedido, para a prévia em PDF).
 /*
   Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'
   X-Frame-Options: DENY

@@ -41,6 +41,10 @@ export function pagamentoFicticio(orderId: string, overrides: Partial<Payment> =
     status: 'pending',
     createdAt: AGORA,
     paidAt: null,
+    pixCopyPaste: '00020126580014br.gov.bcb.pix0136ficticio5204000053039865802BR6304ABCD',
+    pixQrPngBase64:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    pixExpiresAt: new Date(AGORA.getTime() + 30 * 60 * 1000),
     ...overrides,
   };
 }

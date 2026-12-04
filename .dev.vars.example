@@ -4,9 +4,12 @@
 #
 # Cada segredo entra aqui quando a tarefa correspondente chegar:
 #
-# Pagamento Pix (sandbox) — tarefa de pagamento
-# PIX_API_KEY=
-# PIX_WEBHOOK_SECRET=
+# Pagamento Pix: Mercado Pago. Use o Access Token de TESTE (Suas integrações →
+# Credenciais de teste); o de produção nunca entra no .dev.vars. Sem ele, o checkout
+# responde 500 (as outras rotas funcionam).
+MERCADOPAGO_ACCESS_TOKEN=
+# Webhook (assinatura x-signature) — tarefa do webhook
+# MERCADOPAGO_WEBHOOK_SECRET=
 #
 # E-mail — tarefa de entrega
 # RESEND_API_KEY=

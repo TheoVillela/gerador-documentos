@@ -5,4 +5,5 @@
  */
 export const CAPTCHA_ACTIONS = {
   createOrder: 'create_order',
+  checkout: 'checkout',
 } as const;

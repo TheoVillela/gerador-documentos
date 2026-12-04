@@ -83,6 +83,16 @@ describe('schema do banco (D1 real, em memória)', () => {
       expect(nomes).toContain('orders_expires_at_idx');
       expect(nomes).toContain('payments_order_id_idx');
     });
+
+    it('0001 acrescenta em payments as colunas do Pix, anuláveis', async () => {
+      const colunas = await d1.db
+        .prepare('SELECT name, "notnull" AS required, type FROM pragma_table_info(\'payments\')')
+        .all<{ name: string; required: number; type: string }>();
+      const porNome = Object.fromEntries(colunas.results.map((c) => [c.name, c]));
+      expect(porNome.pix_copy_paste).toMatchObject({ type: 'TEXT', required: 0 });
+      expect(porNome.pix_qr_png_base64).toMatchObject({ type: 'TEXT', required: 0 });
+      expect(porNome.pix_expires_at).toMatchObject({ type: 'INTEGER', required: 0 });
+    });
   });
 
   describe('orders', () => {

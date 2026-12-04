@@ -1,4 +1,4 @@
-import { isExpired, type Order } from '../../../src/domain/orders';
+import { isExpired, UNPAID_STATUSES, type Order } from '../../../src/domain/orders';
 import type { ExpiredOrderRef, OrderRepository } from '../../../src/domain/ports';
 
 /**
@@ -39,6 +39,13 @@ export class InMemoryOrderRepository implements OrderRepository {
 
   async markAwaitingPayment(id: string): Promise<boolean> {
     return this.compareAndSet(id, 'draft', { status: 'awaiting_payment' });
+  }
+
+  async saveCheckoutEmail(id: string, email: string): Promise<boolean> {
+    const row = this.rows.get(id);
+    if (!row || !UNPAID_STATUSES.includes(row.status)) return false;
+    this.rows.set(id, { ...row, email });
+    return true;
   }
 
   async markDelivered(id: string, pdfKey: string): Promise<boolean> {

@@ -23,7 +23,23 @@ export interface Payment {
   status: PaymentStatus;
   createdAt: Date;
   paidAt: Date | null;
+  /**
+   * Dados do Pix para mostrar de novo a mesma cobrança (clique duplo, recarregar a tela)
+   * sem chamar o gateway. Não são dados pessoais: o código Pix traz o recebedor (nós),
+   * o valor e o id da transação, nada de quem paga. `null` em registros antigos.
+   */
+  pixCopyPaste: string | null;
+  pixQrPngBase64: string | null;
+  /** Até quando o Pix pode ser pago (o gateway recusa depois). */
+  pixExpiresAt: Date | null;
 }
+
+/**
+ * Validade do Pix pedida ao gateway. Bem menor que as 48 h de retenção do pedido
+ * não pago (`UNPAID_RETENTION_HOURS`): ninguém paga um Pix de um pedido já apagado.
+ * 30 min dá tempo de abrir o app do banco sem deixar um código vivo por horas.
+ */
+export const PIX_EXPIRATION_MINUTES = 30;
 
 /** O que a API do gateway diz sobre uma cobrança (resposta de `getCharge`). */
 export interface ChargeStatus {

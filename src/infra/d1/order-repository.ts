@@ -31,6 +31,15 @@ export class D1OrderRepository implements OrderRepository {
     return this.compareAndSet(id, 'draft', { status: 'awaiting_payment' });
   }
 
+  /** Compare-and-set nos status não pagos: depois da limpeza (`expired`) não grava. */
+  async saveCheckoutEmail(id: string, email: string): Promise<boolean> {
+    const result = await this.db
+      .update(orders)
+      .set({ email })
+      .where(and(eq(orders.id, id), inArray(orders.status, [...UNPAID_STATUSES])));
+    return changesOf(result) === 1;
+  }
+
   markDelivered(id: string, pdfKey: string): Promise<boolean> {
     return this.compareAndSet(id, 'paid', { status: 'delivered', pdfKey });
   }
