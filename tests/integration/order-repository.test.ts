@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { orders, payments } from '../../src/db/schema';
 import type { Order, OrderStatus } from '../../src/domain/orders';
@@ -6,7 +7,8 @@ import { D1OrderRepository } from '../../src/infra/d1/order-repository';
 import { createTestPlatform } from './helpers/d1';
 import { AGORA, pedidoFicticio } from './helpers/fixtures';
 
-const DIA_MS = 24 * 60 * 60 * 1000;
+const HORA_MS = 60 * 60 * 1000;
+const DIA_MS = 24 * HORA_MS;
 const ONTEM = new Date(AGORA.getTime() - DIA_MS);
 const diasAtras = (n: number) => new Date(AGORA.getTime() - n * DIA_MS);
 
@@ -177,18 +179,50 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
   });
 
   describe('listExpired', () => {
+    const ids = (lista: { id: string }[]) => lista.map((p) => p.id).sort();
+
     it('lista só pedidos com expiresAt <= now (o instante exato já conta como vencido)', async () => {
-      const vencido = await criarPedidoEm('draft', { expiresAt: ONTEM });
+      const vencido = await criarPedidoEm('paid', { expiresAt: ONTEM });
       const venceAgora = await criarPedidoEm('paid', { expiresAt: AGORA });
-      await criarPedidoEm('draft', { expiresAt: new Date(AGORA.getTime() + 1) });
+      await criarPedidoEm('paid', { expiresAt: new Date(AGORA.getTime() + 1) });
 
       const lista = await repo.listExpired(AGORA, 10);
 
-      expect(lista.map((p) => p.id).sort()).toEqual([vencido.id, venceAgora.id].sort());
+      expect(ids(lista)).toEqual([vencido.id, venceAgora.id].sort());
+    });
+
+    describe('pedido não pago vence 48 h depois da criação', () => {
+      it.each(['draft', 'awaiting_payment'] as const)(
+        '%s criado há exatamente 48 h entra; há 48 h menos 1 ms não entra',
+        async (status) => {
+          const venceu = await criarPedidoEm(status, {
+            createdAt: new Date(AGORA.getTime() - 48 * HORA_MS),
+          });
+          await criarPedidoEm(status, { createdAt: new Date(AGORA.getTime() - 48 * HORA_MS + 1) });
+
+          const lista = await repo.listExpired(AGORA, 10);
+
+          expect(ids(lista)).toEqual([venceu.id]);
+        },
+      );
+
+      it.each(['paid', 'delivered'] as const)(
+        '%s criado há 3 dias NÃO entra (vale o prazo de 30 dias)',
+        async (status) => {
+          const criadoEm = diasAtras(3);
+          await criarPedidoEm(status, {
+            createdAt: criadoEm,
+            expiresAt: new Date(criadoEm.getTime() + 30 * DIA_MS),
+          });
+
+          expect(await repo.listExpired(AGORA, 10)).toEqual([]);
+        },
+      );
     });
 
     it('ignora pedidos vencidos que já não têm formData, email nem pdfKey', async () => {
       await criarPedidoEm('expired', {
+        createdAt: diasAtras(40),
         expiresAt: ONTEM,
         formData: null,
         email: null,
@@ -210,34 +244,31 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
       expect(lista.map((p) => p.id)).toEqual([pedido.id]);
     });
 
-    it('devolve só id e pdfKey, sem dados pessoais', async () => {
+    it('devolve só id, status e pdfKey, sem dados pessoais', async () => {
       const pedido = await criarPedidoEm('delivered', { expiresAt: ONTEM, pdfKey: 'pdf/abc.pdf' });
 
       const lista = await repo.listExpired(AGORA, 10);
 
-      expect(lista).toEqual([{ id: pedido.id, pdfKey: 'pdf/abc.pdf' }]);
-      expect(Object.keys(lista[0]).sort()).toEqual(['id', 'pdfKey']);
+      expect(lista).toEqual([{ id: pedido.id, status: 'delivered', pdfKey: 'pdf/abc.pdf' }]);
+      expect(Object.keys(lista[0]).sort()).toEqual(['id', 'pdfKey', 'status']);
     });
 
-    it('ordena do que venceu primeiro para o mais recente', async () => {
-      const recente = await criarPedidoEm('draft', { expiresAt: diasAtras(1) });
-      const antigo = await criarPedidoEm('draft', { expiresAt: diasAtras(3) });
-      const meio = await criarPedidoEm('draft', { expiresAt: diasAtras(2) });
-
-      const lista = await repo.listExpired(AGORA, 10);
-
-      expect(lista.map((p) => p.id)).toEqual([antigo.id, meio.id, recente.id]);
-    });
-
-    it('respeita o limit, devolvendo os mais antigos primeiro', async () => {
-      const ids: string[] = [];
-      for (let dias = 5; dias >= 1; dias--) {
-        ids.push((await criarPedidoEm('draft', { expiresAt: diasAtras(dias) })).id);
+    it('ordena por id e pagina com afterId, sem repetir nem pular ninguém', async () => {
+      const todos: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        todos.push((await criarPedidoEm('paid', { expiresAt: diasAtras(i + 1) })).id);
       }
+      todos.sort();
 
-      const lista = await repo.listExpired(AGORA, 2);
+      const primeira = await repo.listExpired(AGORA, 2);
+      const segunda = await repo.listExpired(AGORA, 2, primeira[1].id);
+      const terceira = await repo.listExpired(AGORA, 2, segunda[1].id);
+      const quarta = await repo.listExpired(AGORA, 2, terceira[0].id);
 
-      expect(lista.map((p) => p.id)).toEqual(ids.slice(0, 2));
+      expect(primeira.map((p) => p.id)).toEqual(todos.slice(0, 2));
+      expect(segunda.map((p) => p.id)).toEqual(todos.slice(2, 4));
+      expect(terceira.map((p) => p.id)).toEqual(todos.slice(4));
+      expect(quarta).toEqual([]);
     });
 
     it('com banco vazio devolve lista vazia', async () => {
@@ -246,10 +277,13 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
   });
 
   describe('erasePersonalData', () => {
+    /** O que o cron leu no `listExpired`. */
+    const ref = (p: Order) => ({ id: p.id, status: p.status, pdfKey: p.pdfKey });
+
     it('zera formData, email e pdfKey e marca o pedido como expired', async () => {
       const pedido = await criarPedidoEm('delivered', { pdfKey: 'pdf/abc.pdf' });
 
-      await repo.erasePersonalData(pedido.id, pedido.pdfKey);
+      await repo.erasePersonalData(ref(pedido));
 
       expect(await repo.findById(pedido.id)).toMatchObject({
         formData: null,
@@ -259,10 +293,10 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
       });
     });
 
-    it('mantém os campos que não são dados pessoais (hash, template, preço, datas)', async () => {
+    it('mantém os campos anônimos para métricas (hash, template, versão, preço, datas)', async () => {
       const pedido = await criarPedidoEm('delivered', { pdfKey: 'pdf/abc.pdf' });
 
-      await repo.erasePersonalData(pedido.id, pedido.pdfKey);
+      await repo.erasePersonalData(ref(pedido));
 
       expect(await repo.findById(pedido.id)).toMatchObject({
         tokenHash: pedido.tokenHash,
@@ -278,7 +312,7 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
       const pedido = await criarPedidoEm('delivered', { expiresAt: ONTEM, pdfKey: 'pdf/abc.pdf' });
       expect(await repo.listExpired(AGORA, 10)).toHaveLength(1);
 
-      await repo.erasePersonalData(pedido.id, pedido.pdfKey);
+      await repo.erasePersonalData(ref(pedido));
 
       expect(await repo.listExpired(AGORA, 10)).toEqual([]);
     });
@@ -287,23 +321,21 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
       const alvo = await criarPedidoEm('delivered');
       const outro = await criarPedidoEm('delivered', { pdfKey: 'pdf/outro.pdf' });
 
-      await repo.erasePersonalData(alvo.id, alvo.pdfKey);
+      await repo.erasePersonalData(ref(alvo));
 
       expect(await repo.findById(outro.id)).toEqual(outro);
     });
 
-    it('devolve true quando apaga (pdfKey esperado confere)', async () => {
+    it('devolve true quando apaga (status e pdfKey esperados conferem)', async () => {
       const pedido = await criarPedidoEm('delivered', { pdfKey: 'pdf/abc.pdf' });
 
-      const apagou = await repo.erasePersonalData(pedido.id, 'pdf/abc.pdf');
-
-      expect(apagou).toBe(true);
+      expect(await repo.erasePersonalData(ref(pedido))).toBe(true);
     });
 
     it('com pdfKey esperado null, apaga pedido que não tem PDF e devolve true', async () => {
       const pedido = await criarPedidoEm('awaiting_payment', { pdfKey: null });
 
-      const apagou = await repo.erasePersonalData(pedido.id, null);
+      const apagou = await repo.erasePersonalData(ref(pedido));
 
       expect(apagou).toBe(true);
       expect(await repo.findById(pedido.id)).toMatchObject({
@@ -318,7 +350,7 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
       const [lido] = await repo.listExpired(AGORA, 10); // cron lê pdfKey null
       await repo.markDelivered(pedido.id, 'pdf/gravado-depois.pdf'); // entrega no meio
 
-      const apagou = await repo.erasePersonalData(lido.id, lido.pdfKey);
+      const apagou = await repo.erasePersonalData(lido);
 
       expect(apagou).toBe(false);
       expect(await repo.findById(pedido.id)).toMatchObject({
@@ -329,10 +361,26 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
       });
     });
 
+    it('devolve false e não apaga nada se o Pix foi confirmado depois do listExpired (status mudou)', async () => {
+      const pedido = await criarPedidoEm('awaiting_payment', { createdAt: diasAtras(3) });
+      const [lido] = await repo.listExpired(AGORA, 10); // cron lê awaiting_payment vencido
+      // Simula o webhook confirmando o pagamento no meio (o pedido vira `paid`).
+      await db.update(orders).set({ status: 'paid' }).where(eq(orders.id, pedido.id));
+
+      const apagou = await repo.erasePersonalData(lido);
+
+      expect(apagou).toBe(false);
+      expect(await repo.findById(pedido.id)).toMatchObject({
+        formData: pedido.formData,
+        email: pedido.email,
+        status: 'paid',
+      });
+    });
+
     it('devolve false e não apaga nada se o pdfKey esperado é outro', async () => {
       const pedido = await criarPedidoEm('delivered', { pdfKey: 'pdf/atual.pdf' });
 
-      const apagou = await repo.erasePersonalData(pedido.id, 'pdf/antigo.pdf');
+      const apagou = await repo.erasePersonalData({ ...ref(pedido), pdfKey: 'pdf/antigo.pdf' });
 
       expect(apagou).toBe(false);
       expect(await repo.findById(pedido.id)).toEqual(pedido);
@@ -341,14 +389,16 @@ describe('D1OrderRepository (D1 real, em memória)', () => {
     it('com pdfKey esperado null, devolve false se o pedido tem PDF', async () => {
       const pedido = await criarPedidoEm('delivered', { pdfKey: 'pdf/atual.pdf' });
 
-      const apagou = await repo.erasePersonalData(pedido.id, null);
+      const apagou = await repo.erasePersonalData({ ...ref(pedido), pdfKey: null });
 
       expect(apagou).toBe(false);
       expect(await repo.findById(pedido.id)).toEqual(pedido);
     });
 
     it('devolve false para pedido inexistente', async () => {
-      expect(await repo.erasePersonalData(crypto.randomUUID(), null)).toBe(false);
+      expect(
+        await repo.erasePersonalData({ id: crypto.randomUUID(), status: 'draft', pdfKey: null }),
+      ).toBe(false);
     });
   });
 });

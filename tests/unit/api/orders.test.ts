@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { createApi } from '../../../src/api/app';
 import type { Deps } from '../../../src/api/deps';
 import { MAX_BODY_BYTES } from '../../../src/api/orders';
-import { newDraftOrder, RETENTION_DAYS } from '../../../src/domain/orders';
+import { newDraftOrder, RETENTION_DAYS, UNPAID_RETENTION_HOURS } from '../../../src/domain/orders';
 import { LOCKED_TEXT } from '../../../src/domain/pdf';
 import type { DocumentTemplate } from '../../../src/domain/templates';
 import type {
@@ -12,6 +12,7 @@ import type {
   PaymentRepository,
 } from '../../../src/domain/ports';
 import { generateToken, hashToken, isValidTokenFormat } from '../../../src/domain/token';
+import { purgeExpiredOrders } from '../../../src/domain/use-cases/purge-expired-orders';
 import { templates } from '../../../src/templates';
 import { recibo } from '../../../src/templates/recibo';
 import { bodyTexts, encodingsOf, everythingInPdf, readPdf } from '../helpers/pdf-reader';
@@ -27,7 +28,8 @@ import {
 } from '../../helpers/order-fixtures';
 
 const AGORA = '2026-12-03T15:00:00.000Z';
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const NOT_FOUND = { error: 'not_found' };
 
 function setup(captchaResult: CaptchaResult = 'ok') {
@@ -442,8 +444,32 @@ describe('GET /api/orders/current', () => {
       templateId: 'recibo',
       templateVersion: 1,
       priceCents: 990,
-      expiresAt: order.expiresAt.toISOString(),
+      // Não pago: o prazo real é 48 h depois da criação, não o `expiresAt` de 30 dias.
+      expiresAt: new Date(
+        order.createdAt.getTime() + UNPAID_RETENTION_HOURS * HOUR_MS,
+      ).toISOString(),
     });
+  });
+
+  it('pedido pago devolve o prazo de 30 dias (expiresAt)', async () => {
+    const { api, orders } = setup();
+    const { token, order } = await seedOrder(orders, { status: 'paid' });
+
+    const res = await getCurrent(api, `Bearer ${token}`);
+
+    expect(((await res.json()) as { expiresAt: string }).expiresAt).toBe(
+      order.expiresAt.toISOString(),
+    );
+  });
+
+  it('pedido não pago há 48 h aparece como expired', async () => {
+    const { api, orders, clock } = setup();
+    const { token } = await seedOrder(orders);
+    clock.advance(UNPAID_RETENTION_HOURS * HOUR_MS);
+
+    const res = await getCurrent(api, `Bearer ${token}`);
+
+    expect(((await res.json()) as { status: string }).status).toBe('expired');
   });
 
   it.each(['bearer', 'BEARER'])(
@@ -471,9 +497,9 @@ describe('GET /api/orders/current', () => {
     expect(text).not.toContain(order.id);
   });
 
-  it('pedido vencido e ainda não limpo aparece como expired', async () => {
+  it('pedido pago vencido e ainda não limpo aparece como expired', async () => {
     const { api, orders, clock } = setup();
-    const { token } = await seedOrder(orders);
+    const { token } = await seedOrder(orders, { status: 'paid' });
     clock.advance(RETENTION_DAYS * DAY_MS);
 
     const res = await getCurrent(api, `Bearer ${token}`);
@@ -736,10 +762,21 @@ describe('GET /api/orders/current/preview', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('pedido vencido → 404 not_found', async () => {
+  it('pedido pago vencido → 404 not_found', async () => {
     const { api, orders, clock } = setup();
-    const { token } = await seedOrder(orders);
+    const { token } = await seedOrder(orders, { status: 'paid' });
     clock.advance(RETENTION_DAYS * DAY_MS);
+
+    const res = await getPreview(api, `Bearer ${token}`);
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual(NOT_FOUND);
+  });
+
+  it('pedido não pago há 48 h → 404 not_found (o mesmo dos demais)', async () => {
+    const { api, orders, clock } = setup();
+    const { token } = await seedOrder(orders, { status: 'awaiting_payment' });
+    clock.advance(UNPAID_RETENTION_HOURS * HOUR_MS);
 
     const res = await getPreview(api, `Bearer ${token}`);
 
@@ -1036,5 +1073,109 @@ describe('GET /api/orders/current/preview: pior caso', () => {
       expect(await res.json()).toEqual(NOT_FOUND);
       expect(generate).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('Acesso depois do prazo de retenção (LGPD, relógio falso)', () => {
+  function getPreview(api: Api, authorization?: string) {
+    return api.request('/api/orders/current/preview', {
+      headers: authorization === undefined ? {} : { authorization },
+    });
+  }
+
+  const noStorage: FileStorage = {
+    put: async () => {},
+    get: async () => null,
+    delete: async () => {},
+  };
+
+  const H47_59_59 = 47 * HOUR_MS + 59 * 60 * 1000 + 59 * 1000;
+
+  it.each(['draft', 'awaiting_payment'] as const)(
+    '%s com 47:59:59: o resumo mostra o status real e a prévia sai (200)',
+    async (status) => {
+      const { api, orders, clock } = setup();
+      const { token } = await seedOrder(orders, { status });
+      clock.advance(H47_59_59);
+
+      const summary = await getCurrent(api, `Bearer ${token}`);
+      const preview = await getPreview(api, `Bearer ${token}`);
+
+      expect(((await summary.json()) as { status: string }).status).toBe(status);
+      expect(preview.status).toBe(200);
+    },
+  );
+
+  it('não pago com 48 h e o cron ainda não rodou: resumo expired e prévia 404', async () => {
+    const { api, orders, clock } = setup();
+    const { token } = await seedOrder(orders, { status: 'awaiting_payment' });
+    clock.advance(UNPAID_RETENTION_HOURS * HOUR_MS);
+
+    const summary = await getCurrent(api, `Bearer ${token}`);
+    const preview = await getPreview(api, `Bearer ${token}`);
+
+    expect(summary.status).toBe(200);
+    expect(((await summary.json()) as { status: string }).status).toBe('expired');
+    expect(preview.status).toBe(404);
+    expect(await preview.json()).toEqual(NOT_FOUND);
+  });
+
+  it('depois que o cron limpou: resumo 200 expired, sem dado pessoal, e prévia 404', async () => {
+    const { api, orders, clock } = setup();
+    const { token } = await seedOrder(orders, { status: 'awaiting_payment' });
+    clock.advance(UNPAID_RETENTION_HOURS * HOUR_MS);
+    await purgeExpiredOrders({ orders, files: noStorage, clock }, { batchSize: 10, maxBatches: 1 });
+
+    const summary = await getCurrent(api, `Bearer ${token}`);
+    const summaryText = await summary.text();
+    const preview = await getPreview(api, `Bearer ${token}`);
+
+    expect(summary.status).toBe(200);
+    expect((JSON.parse(summaryText) as { status: string }).status).toBe('expired');
+    expectNoPersonalData(summaryText);
+    expect(summaryText).not.toContain('zzq.ficticio@example.com');
+    expect(preview.status).toBe(404);
+    expect(await preview.json()).toEqual(NOT_FOUND);
+  });
+
+  it('o status do resumo é o mesmo antes e depois da limpeza (expired nos dois)', async () => {
+    const { api, orders, clock } = setup();
+    const { token } = await seedOrder(orders, { status: 'draft' });
+    clock.advance(UNPAID_RETENTION_HOURS * HOUR_MS);
+    const antes = (await (await getCurrent(api, `Bearer ${token}`)).json()) as {
+      status: string;
+    };
+
+    await purgeExpiredOrders({ orders, files: noStorage, clock }, { batchSize: 10, maxBatches: 1 });
+    const depois = (await (await getCurrent(api, `Bearer ${token}`)).json()) as {
+      status: string;
+    };
+
+    expect(antes.status).toBe('expired');
+    expect(depois.status).toBe(antes.status);
+  });
+
+  it('token errado continua 404 depois da limpeza (não vira outra resposta)', async () => {
+    const { api, orders, clock } = setup();
+    await seedOrder(orders, { status: 'draft' });
+    clock.advance(UNPAID_RETENTION_HOURS * HOUR_MS);
+    await purgeExpiredOrders({ orders, files: noStorage, clock }, { batchSize: 10, maxBatches: 1 });
+
+    const res = await getCurrent(api, `Bearer ${generateToken()}`);
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual(NOT_FOUND);
+  });
+
+  it('pago com 3 dias: resumo com o status real e a prévia ainda sai', async () => {
+    const { api, orders, clock } = setup();
+    const { token } = await seedOrder(orders, { status: 'paid' });
+    clock.advance(3 * DAY_MS);
+
+    const summary = await getCurrent(api, `Bearer ${token}`);
+    const preview = await getPreview(api, `Bearer ${token}`);
+
+    expect(((await summary.json()) as { status: string }).status).toBe('paid');
+    expect(preview.status).toBe(200);
   });
 });

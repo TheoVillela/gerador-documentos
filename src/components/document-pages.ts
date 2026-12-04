@@ -13,6 +13,7 @@ export const RESERVED_SLUGS: readonly string[] = [
   'api',
   'pedido',
   'privacidade',
+  'termos',
   'index',
   '_astro',
 ];

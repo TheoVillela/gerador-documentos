@@ -85,9 +85,13 @@ if (policy) {
     <footer class="site-footer">
       <div class="container site-footer__inner">
         <strong>DocGen</strong>
-        <span>Modelos de documento. Não substituem orientação jurídica.</span>
+        <span>
+          Modelos de documento.{' '}
+          <a href="/termos#aviso-juridico">Não substituem orientação jurídica.</a>
+        </span>
         <nav aria-label="Rodapé">
           <a href="/privacidade">Privacidade</a>
+          <a href="/termos">Termos de uso</a>
         </nav>
       </div>
     </footer>
@@ -349,6 +353,8 @@ if (policy) {
   }
 
   .site-footer nav {
+    display: flex;
+    gap: 16px;
     margin-left: auto;
   }
 

@@ -1,0 +1,111 @@
+---
+/**
+ * PROVISÓRIA até a revisão jurídica (issue do advogado). Os placeholders
+ * [CONTROLADOR] e [E-MAIL DE CONTATO] ficam visíveis de propósito: precisam ser
+ * preenchidos pelo dono antes do lançamento. O rodapé (Base.astro) aponta para
+ * `#aviso-juridico`: não mude esse id sem mudar o link.
+ */
+import Base from '../layouts/Base.astro';
+
+export const prerender = true;
+---
+
+<Base
+  title="Termos de uso | DocGen"
+  description="Regras de uso do DocGen e aviso jurídico sobre os modelos de documento."
+>
+  <article class="container container--narrow legal">
+    <p class="eyebrow">Termos</p>
+    <h1>
+      Termos de <span class="accent">uso</span>
+    </h1>
+    <p class="legal__draft" role="note">
+      Versão provisória, em revisão jurídica. Os dados entre colchetes ainda serão preenchidos.
+    </p>
+
+    <h2>Quem somos</h2>
+    <p>
+      O DocGen é mantido por <strong>[CONTROLADOR]</strong>. Contato:
+      <strong>[E-MAIL DE CONTATO]</strong>.
+    </p>
+
+    <h2>O serviço</h2>
+    <p>
+      O DocGen gera documentos (como recibo, contrato de aluguel, declaração de residência e
+      contrato de prestação de serviços) a partir de modelos prontos e dos dados que você digita.
+      Você vê uma prévia grátis, paga com Pix e baixa o PDF. Não é preciso criar conta.
+    </p>
+
+    <h2 id="aviso-juridico">Aviso jurídico</h2>
+    <p>
+      <strong>
+        Os documentos são modelos e não substituem a orientação de um advogado ou de outro
+        profissional habilitado.
+      </strong>
+      O DocGen não presta consultoria jurídica e não analisa o seu caso. Antes de assinar, confira
+      se o modelo serve para a sua situação; em caso de dúvida, procure orientação profissional.
+    </p>
+
+    <h2>Suas responsabilidades</h2>
+    <ul>
+      <li>Informar dados verdadeiros e conferir a prévia antes de pagar.</li>
+      <li>
+        Ter autorização para usar os dados de outras pessoas que você colocar no documento (por
+        exemplo, a outra parte de um contrato).
+      </li>
+      <li>Não usar o serviço para fraude ou qualquer fim ilegal.</li>
+      <li>Guardar o link do pedido: ele é a única forma de acessar o seu documento.</li>
+    </ul>
+
+    <h2>Pagamento e entrega</h2>
+    <p>
+      O preço de cada documento aparece antes do pagamento. O PDF é liberado depois que o
+      processador de pagamento confirma o Pix. O pedido e o PDF ficam disponíveis por 30 dias depois
+      da criação do pedido; pedidos sem pagamento são apagados em 48 horas. Problemas com um
+      pagamento? Escreva para <strong>[E-MAIL DE CONTATO]</strong>.
+    </p>
+
+    <h2>Privacidade</h2>
+    <p>
+      Como tratamos os seus dados está na <a href="/privacidade">política de privacidade</a>.
+    </p>
+
+    <h2>Mudanças nestes termos</h2>
+    <p>
+      Podemos atualizar estes termos. A versão que vale para o seu pedido é a publicada na data em
+      que ele foi feito.
+    </p>
+  </article>
+</Base>
+
+<style>
+  .legal {
+    padding-top: 32px;
+  }
+
+  .legal h1 {
+    margin: 0 0 6px;
+    font-size: 32px;
+  }
+
+  .legal h2 {
+    margin: 28px 0 8px;
+    font-size: 20px;
+  }
+
+  .legal p,
+  .legal li {
+    margin: 0 0 10px;
+  }
+
+  .legal ul {
+    padding-left: 20px;
+  }
+
+  .legal__draft {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--mint-2);
+  }
+</style>

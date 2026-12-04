@@ -3,6 +3,7 @@ import {
   newDraftOrder,
   ORDER_STATUSES,
   RETENTION_DAYS,
+  UNPAID_RETENTION_HOURS,
   type Order,
 } from '../../../../src/domain/orders';
 import type { DocumentTemplate, TemplateCatalog } from '../../../../src/domain/templates';
@@ -13,7 +14,8 @@ import { InMemoryOrderRepository } from '../../helpers/in-memory-order-repositor
 import { reciboFormData } from '../../../helpers/order-fixtures';
 
 const CRIADO_EM = new Date('2026-12-03T15:00:00.000Z');
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const PDF = new Uint8Array([1, 2, 3]);
 
 function fakeTemplate(version: number): DocumentTemplate {
@@ -127,19 +129,31 @@ describe('getOrderPreview', () => {
   });
 
   describe('limite do prazo de retenção (relógio falso)', () => {
-    it('1 ms antes de expiresAt → ainda gera a prévia', async () => {
-      const { token, order, deps, clock } = await setup();
+    it('pago: 1 ms antes de expiresAt → ainda gera a prévia', async () => {
+      const { token, order, deps, clock } = await setup({ status: 'paid' });
       clock.set(new Date(order.expiresAt.getTime() - 1));
 
       expect((await getOrderPreview(token, deps)).ok).toBe(true);
     });
 
-    it('exatamente em expiresAt → not_found (vence no instante)', async () => {
-      const { token, order, deps, clock } = await setup();
+    it('pago: exatamente em expiresAt → not_found (vence no instante)', async () => {
+      const { token, order, deps, clock } = await setup({ status: 'paid' });
       clock.set(order.expiresAt);
 
       expect(await getOrderPreview(token, deps)).toEqual({ ok: false, error: 'not_found' });
     });
+
+    it.each(['draft', 'awaiting_payment'] as const)(
+      '%s: 48 h menos 1 ms gera a prévia; em 48 h exatas, not_found',
+      async (status) => {
+        const { token, deps, clock } = await setup({ status });
+        clock.set(new Date(CRIADO_EM.getTime() + UNPAID_RETENTION_HOURS * HOUR_MS - 1));
+        expect((await getOrderPreview(token, deps)).ok).toBe(true);
+
+        clock.advance(1);
+        expect(await getOrderPreview(token, deps)).toEqual({ ok: false, error: 'not_found' });
+      },
+    );
 
     it('pedido vencido não chega a gerar o PDF', async () => {
       const { token, order, deps, clock, v1 } = await setup();
@@ -169,7 +183,8 @@ describe('getOrderPreview', () => {
   });
 
   it('createdAt do PDF é o "agora" do relógio no momento da prévia, não a criação do pedido', async () => {
-    const { token, deps, clock, v1 } = await setup();
+    // Pago: dentro dos 30 dias (não pago já teria vencido em 48 h).
+    const { token, deps, clock, v1 } = await setup({ status: 'paid' });
     clock.advance(5 * DAY_MS + 1234);
 
     await getOrderPreview(token, deps);

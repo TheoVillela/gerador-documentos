@@ -7,14 +7,19 @@ import {
   computeExpiresAt,
   isExpired,
   newDraftOrder,
+  retentionDeadline,
+  UNPAID_RETENTION_HOURS,
   transition,
   type NewDraftOrderInput,
+  type Order,
   type OrderStatus,
 } from '../../../src/domain/orders';
 import { FakeClock } from '../helpers/fake-clock';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const THIRTY_DAYS_MS = 30 * DAY_MS;
+const HOUR_MS = 60 * 60 * 1000;
+const FORTY_EIGHT_HOURS_MS = 48 * HOUR_MS;
 
 /**
  * Matriz esperada escrita à mão (não derivada da implementação).
@@ -142,10 +147,10 @@ describe('computeExpiresAt', () => {
   });
 });
 
-describe('isExpired: prazo de 30 dias com relógio falso', () => {
+describe('isExpired: pedido pago, prazo de 30 dias com relógio falso', () => {
   function createdNow() {
     const clock = new FakeClock('2026-03-01T08:30:00.000Z');
-    const order = newDraftOrder(draftInput({ now: clock.now() }));
+    const order: Order = { ...newDraftOrder(draftInput({ now: clock.now() })), status: 'paid' };
     return { clock, order };
   }
 
@@ -194,6 +199,62 @@ describe('isExpired: prazo de 30 dias com relógio falso', () => {
     clock.advance(10 * DAY_MS);
 
     expect(order.expiresAt.toISOString()).toBe(expiresBefore);
+  });
+});
+
+describe('isExpired e retentionDeadline: pedido não pago vence em 48 h', () => {
+  const CREATED = '2026-03-01T08:30:00.000Z';
+  function created(status: OrderStatus) {
+    const clock = new FakeClock(CREATED);
+    const order: Order = { ...newDraftOrder(draftInput({ now: clock.now() })), status };
+    return { clock, order };
+  }
+
+  it('a constante é 48', () => {
+    expect(UNPAID_RETENTION_HOURS).toBe(48);
+  });
+
+  it.each(['draft', 'awaiting_payment'] as const)(
+    '%s: 48 h menos 1 ms ainda não venceu; em 48 h exatas venceu',
+    (status) => {
+      const { clock, order } = created(status);
+
+      clock.advance(FORTY_EIGHT_HOURS_MS - 1);
+      expect(isExpired(order, clock.now())).toBe(false);
+
+      clock.advance(1);
+      expect(isExpired(order, clock.now())).toBe(true);
+    },
+  );
+
+  it.each(['draft', 'awaiting_payment'] as const)('%s: prazo é criação + 48 h', (status) => {
+    const { order } = created(status);
+
+    expect(retentionDeadline(order).getTime()).toBe(
+      order.createdAt.getTime() + FORTY_EIGHT_HOURS_MS,
+    );
+  });
+
+  it.each(['paid', 'delivered'] as const)('%s: prazo é expiresAt (48 h não vencem)', (status) => {
+    const { clock, order } = created(status);
+
+    clock.advance(FORTY_EIGHT_HOURS_MS);
+
+    expect(retentionDeadline(order)).toEqual(order.expiresAt);
+    expect(isExpired(order, clock.now())).toBe(false);
+  });
+
+  it('não pago com expiresAt antes das 48 h usa o que vier primeiro', () => {
+    const { order } = created('draft');
+    const early = new Date(order.createdAt.getTime() + HOUR_MS);
+
+    expect(retentionDeadline({ ...order, expiresAt: early })).toEqual(early);
+  });
+
+  it('status expired é sempre vencido, mesmo antes do prazo', () => {
+    const { clock, order } = created('expired');
+
+    expect(isExpired(order, clock.now())).toBe(true);
   });
 });
 

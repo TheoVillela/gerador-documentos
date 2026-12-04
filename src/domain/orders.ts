@@ -12,9 +12,19 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-/** Dados pessoais e PDF são apagados depois deste prazo (LGPD). */
+/** Pedido pago: dados pessoais e PDF são apagados depois deste prazo (LGPD). */
 export const RETENTION_DAYS = 30;
-const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Pedido não pago (`draft`/`awaiting_payment`): `formData` e e-mail são apagados
+ * depois deste prazo, contado da criação. Quem viu a prévia e desistiu não deixa
+ * dado guardado por um mês. A validade do Pix tem de ser bem menor que isto.
+ */
+export const UNPAID_RETENTION_HOURS = 48;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** Status em que ninguém pagou ainda: valem as 48 h, não os 30 dias. */
+export const UNPAID_STATUSES: readonly OrderStatus[] = ['draft', 'awaiting_payment'];
 
 /**
  * Transições permitidas. Tudo que não está aqui é rejeitado.
@@ -74,9 +84,26 @@ export function computeExpiresAt(createdAt: Date): Date {
   return new Date(createdAt.getTime() + RETENTION_DAYS * DAY_MS);
 }
 
-/** Venceu o prazo de retenção? (vence exatamente em `expiresAt`). Usado pelo cron e pelo download. */
-export function isExpired(order: Pick<Order, 'expiresAt'>, now: Date): boolean {
-  return order.expiresAt.getTime() <= now.getTime();
+export type RetentionFields = Pick<Order, 'status' | 'createdAt' | 'expiresAt'>;
+
+/**
+ * Até quando o pedido guarda dados pessoais. Não pago: 48 h depois da criação
+ * (ou `expiresAt`, se vier antes). Pago/entregue: `expiresAt` (30 dias).
+ * O mesmo critério está no SQL do `listExpired` (src/infra/d1/order-repository.ts).
+ */
+export function retentionDeadline(order: RetentionFields): Date {
+  if (!UNPAID_STATUSES.includes(order.status)) return order.expiresAt;
+  const unpaidDeadline = order.createdAt.getTime() + UNPAID_RETENTION_HOURS * HOUR_MS;
+  return new Date(Math.min(unpaidDeadline, order.expiresAt.getTime()));
+}
+
+/**
+ * Venceu o prazo de retenção? (vence exatamente no prazo). `expired` é sempre vencido.
+ * Usado pelo cron (via `listExpired`), pelo resumo, pela prévia e pelo download.
+ */
+export function isExpired(order: RetentionFields, now: Date): boolean {
+  if (order.status === 'expired') return true;
+  return retentionDeadline(order).getTime() <= now.getTime();
 }
 
 export interface NewDraftOrderInput {

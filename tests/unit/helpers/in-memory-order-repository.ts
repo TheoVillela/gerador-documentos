@@ -1,4 +1,4 @@
-import type { Order } from '../../../src/domain/orders';
+import { isExpired, type Order } from '../../../src/domain/orders';
 import type { ExpiredOrderRef, OrderRepository } from '../../../src/domain/ports';
 
 /**
@@ -45,22 +45,36 @@ export class InMemoryOrderRepository implements OrderRepository {
     return this.compareAndSet(id, 'paid', { status: 'delivered', pdfKey });
   }
 
-  async listExpired(now: Date, limit: number): Promise<ExpiredOrderRef[]> {
+  /** Quando definido, `erasePersonalData` rejeita com este erro (simula falha do banco). */
+  failOnErase: Error | null = null;
+  /** Ids passados ao `erasePersonalData`, em ordem. */
+  eraseCalls: string[] = [];
+
+  async listExpired(now: Date, limit: number, afterId?: string): Promise<ExpiredOrderRef[]> {
     return [...this.rows.values()]
       .filter(
         (o) =>
-          o.expiresAt.getTime() <= now.getTime() &&
+          (afterId === undefined || o.id > afterId) &&
+          isExpired(o, now) &&
           (o.formData !== null || o.email !== null || o.pdfKey !== null),
       )
-      .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .slice(0, limit)
-      .map((o) => ({ id: o.id, pdfKey: o.pdfKey }));
+      .map((o) => ({ id: o.id, status: o.status, pdfKey: o.pdfKey }));
   }
 
-  async erasePersonalData(id: string, expectedPdfKey: string | null): Promise<boolean> {
-    const row = this.rows.get(id);
-    if (!row || row.pdfKey !== expectedPdfKey) return false;
-    this.rows.set(id, { ...row, formData: null, email: null, pdfKey: null, status: 'expired' });
+  async erasePersonalData(expected: ExpiredOrderRef): Promise<boolean> {
+    this.eraseCalls.push(expected.id);
+    if (this.failOnErase) throw this.failOnErase;
+    const row = this.rows.get(expected.id);
+    if (!row || row.status !== expected.status || row.pdfKey !== expected.pdfKey) return false;
+    this.rows.set(expected.id, {
+      ...row,
+      formData: null,
+      email: null,
+      pdfKey: null,
+      status: 'expired',
+    });
     return true;
   }
 

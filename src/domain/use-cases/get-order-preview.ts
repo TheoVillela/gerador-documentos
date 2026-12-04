@@ -38,8 +38,9 @@ export async function getOrderPreview(
   const order = await findOrderByToken(token, deps.orders);
   if (!order) return { ok: false, error: 'not_found' };
   const now = deps.clock.now();
-  // Venceu o prazo mas o cron ainda não limpou: trata como já apagado.
-  if (order.status === 'expired' || isExpired(order, now) || order.formData === null) {
+  // Venceu o prazo (48 h sem pagamento, 30 dias pago, ou já `expired`) mas o cron
+  // ainda não limpou: trata como já apagado.
+  if (isExpired(order, now) || order.formData === null) {
     return { ok: false, error: 'not_found' };
   }
   const formData = order.formData;
