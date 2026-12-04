@@ -1,6 +1,11 @@
-import { and, eq, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { orders, type NewOrderRow } from '../../db/schema';
-import type { Order, OrderStatus } from '../../domain/orders';
+import {
+  UNPAID_RETENTION_HOURS,
+  UNPAID_STATUSES,
+  type Order,
+  type OrderStatus,
+} from '../../domain/orders';
 import type { ExpiredOrderRef, OrderRepository } from '../../domain/ports';
 import { changesOf, type Db } from './db';
 import { orderFromRow, orderToRow } from './mappers';
@@ -30,28 +35,42 @@ export class D1OrderRepository implements OrderRepository {
     return this.compareAndSet(id, 'paid', { status: 'delivered', pdfKey });
   }
 
-  async listExpired(now: Date, limit: number): Promise<ExpiredOrderRef[]> {
+  /**
+   * Mesmo critério de `isExpired` (src/domain/orders.ts), em SQL:
+   * `expires_at <= now` OU (não pago E `created_at <= now - 48 h`) OU `status = 'expired'`.
+   * O último caso é defesa em profundidade: um `expired` que ainda tenha dado (não
+   * deveria existir) também é limpo.
+   * Paginação por id (chave primária): ver a porta em src/domain/ports.ts.
+   */
+  async listExpired(now: Date, limit: number, afterId?: string): Promise<ExpiredOrderRef[]> {
+    const unpaidCutoff = new Date(now.getTime() - UNPAID_RETENTION_HOURS * 60 * 60 * 1000);
     return this.db
-      .select({ id: orders.id, pdfKey: orders.pdfKey })
+      .select({ id: orders.id, status: orders.status, pdfKey: orders.pdfKey })
       .from(orders)
       .where(
         and(
-          lte(orders.expiresAt, now),
+          or(
+            lte(orders.expiresAt, now),
+            and(inArray(orders.status, [...UNPAID_STATUSES]), lte(orders.createdAt, unpaidCutoff)),
+            eq(orders.status, 'expired'),
+          ),
           or(isNotNull(orders.formData), isNotNull(orders.email), isNotNull(orders.pdfKey)),
+          afterId === undefined ? undefined : gt(orders.id, afterId),
         ),
       )
-      .orderBy(orders.expiresAt)
+      .orderBy(asc(orders.id))
       .limit(limit);
   }
 
-  async erasePersonalData(id: string, expectedPdfKey: string | null): Promise<boolean> {
+  async erasePersonalData(expected: ExpiredOrderRef): Promise<boolean> {
     const result = await this.db
       .update(orders)
       .set({ formData: null, email: null, pdfKey: null, status: 'expired' })
       .where(
         and(
-          eq(orders.id, id),
-          expectedPdfKey === null ? isNull(orders.pdfKey) : eq(orders.pdfKey, expectedPdfKey),
+          eq(orders.id, expected.id),
+          eq(orders.status, expected.status),
+          expected.pdfKey === null ? isNull(orders.pdfKey) : eq(orders.pdfKey, expected.pdfKey),
         ),
       );
     return changesOf(result) === 1;

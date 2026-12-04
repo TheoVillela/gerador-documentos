@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { newDraftOrder, RETENTION_DAYS, type Order } from '../../../../src/domain/orders';
+import {
+  newDraftOrder,
+  RETENTION_DAYS,
+  UNPAID_RETENTION_HOURS,
+  type Order,
+} from '../../../../src/domain/orders';
 import { generateToken, hashToken } from '../../../../src/domain/token';
 import { findOrderByToken, getOrderSummary } from '../../../../src/domain/use-cases/get-order';
 import { FakeClock } from '../../helpers/fake-clock';
@@ -7,7 +12,8 @@ import { InMemoryOrderRepository } from '../../helpers/in-memory-order-repositor
 import { reciboFormData } from '../../../helpers/order-fixtures';
 
 const CRIADO_EM = new Date('2026-12-03T15:00:00.000Z');
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 async function setup(overrides: Partial<Order> = {}) {
   const orders = new InMemoryOrderRepository();
@@ -79,8 +85,15 @@ describe('getOrderSummary', () => {
       templateId: 'recibo',
       templateVersion: 3,
       priceCents: 990,
-      expiresAt: order.expiresAt,
+      // Não pago: o prazo real é 48 h depois da criação.
+      expiresAt: new Date(order.createdAt.getTime() + UNPAID_RETENTION_HOURS * HOUR_MS),
     });
+  });
+
+  it('pedido pago devolve expiresAt (30 dias) como prazo', async () => {
+    const { deps, token, order } = await setup({ status: 'paid' });
+
+    expect((await getOrderSummary(token, deps))?.expiresAt).toEqual(order.expiresAt);
   });
 
   it('nunca inclui formData nem email', async () => {
@@ -100,12 +113,24 @@ describe('getOrderSummary', () => {
     expect((await getOrderSummary(token, deps))?.status).toBe('paid');
   });
 
-  it('um instante antes de vencer ainda mostra o status real', async () => {
-    const { deps, token, clock } = await setup();
+  it('pago: um instante antes dos 30 dias ainda mostra o status real', async () => {
+    const { deps, token, clock } = await setup({ status: 'paid' });
     clock.advance(RETENTION_DAYS * DAY_MS - 1);
 
-    expect((await getOrderSummary(token, deps))?.status).toBe('draft');
+    expect((await getOrderSummary(token, deps))?.status).toBe('paid');
   });
+
+  it.each(['draft', 'awaiting_payment'] as const)(
+    '%s: 48 h menos 1 ms mostra o status real; em 48 h exatas, expired',
+    async (status) => {
+      const { deps, token, clock } = await setup({ status });
+      clock.advance(UNPAID_RETENTION_HOURS * HOUR_MS - 1);
+      expect((await getOrderSummary(token, deps))?.status).toBe(status);
+
+      clock.advance(1);
+      expect((await getOrderSummary(token, deps))?.status).toBe('expired');
+    },
+  );
 
   it('no instante exato do vencimento mostra expired, mesmo antes do cron limpar', async () => {
     const { deps, token, clock } = await setup({ status: 'delivered' });

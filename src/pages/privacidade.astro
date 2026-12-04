@@ -1,7 +1,9 @@
 ---
 /**
- * PROVISÓRIA: versão mínima para o link do formulário não quebrar. O texto
- * definitivo (revisado) vem com a política de privacidade e os termos de uso.
+ * PROVISÓRIA até a revisão jurídica (issue do advogado). Os placeholders
+ * [CONTROLADOR] e [E-MAIL DE CONTATO] ficam visíveis de propósito: precisam ser
+ * preenchidos pelo dono antes do lançamento. Os prazos de retenção estão em
+ * src/domain/orders.ts (RETENTION_DAYS e UNPAID_RETENTION_HOURS): mudou lá, mude aqui.
  */
 import Base from '../layouts/Base.astro';
 
@@ -10,64 +12,148 @@ export const prerender = true;
 
 <Base
   title="Política de privacidade | DocGen"
-  description="Quais dados o DocGen coleta, para quê e por quanto tempo."
+  description="Quais dados o DocGen coleta, para quê, com quem e por quanto tempo."
 >
-  <article class="container container--narrow privacy">
+  <article class="container container--narrow legal">
     <p class="eyebrow">Privacidade</p>
     <h1>
       Política de <span class="accent">privacidade</span>
     </h1>
-    <p class="muted small">Versão provisória, em revisão.</p>
-
-    <h2>O que coletamos</h2>
-    <p>
-      Só os dados que você digita no formulário do documento (por exemplo, nomes, CPF ou CNPJ,
-      endereço e valores). Eles servem para montar o documento que você pediu, e para nada mais.
+    <p class="legal__draft" role="note">
+      Versão provisória, em revisão jurídica. Os dados entre colchetes ainda serão preenchidos.
     </p>
 
-    <h2>Verificação anti-robô</h2>
+    <h2>Quem é o responsável</h2>
     <p>
-      Para impedir que robôs criem pedidos em massa, usamos o Cloudflare Turnstile. Para isso são
-      tratados o seu endereço IP e informações técnicas do navegador (como tipo e versão), só para
-      essa verificação.
+      O controlador dos dados é <strong>[CONTROLADOR]</strong>. Para qualquer assunto sobre os seus
+      dados, escreva para <strong>[E-MAIL DE CONTATO]</strong>.
     </p>
 
-    <h2>Sem conta</h2>
+    <h2>O que coletamos e para quê</h2>
+    <ul>
+      <li>
+        <strong>Dados do formulário</strong> (por exemplo, nomes, CPF ou CNPJ, endereço e valores):
+        só para montar o documento que você pediu.
+      </li>
+      <li>
+        <strong>E-mail</strong>, se você informar no pagamento: só para enviar o link do pedido e do
+        documento.
+      </li>
+      <li>
+        <strong>Endereço IP e informações técnicas do navegador</strong> (como tipo e versão): na
+        verificação anti-robô, descrita abaixo.
+      </li>
+    </ul>
     <p>
-      Você não cria conta nem senha. O seu pedido é aberto por um link secreto, que só você recebe.
+      Não vendemos os seus dados nem os usamos para publicidade. Você não cria conta nem senha: o
+      pedido é aberto por um link secreto, que só você recebe.
     </p>
 
-    <h2>Por quanto tempo</h2>
+    <h2>Por quanto tempo guardamos</h2>
+    <ul>
+      <li>
+        <strong>Pedido sem pagamento:</strong> os dados do formulário e o e-mail são apagados
+        automaticamente <strong>48 horas</strong> depois da criação do pedido.
+      </li>
+      <li>
+        <strong>Pedido pago:</strong> os dados do formulário, o e-mail e o PDF são apagados
+        automaticamente <strong>30 dias</strong> depois da criação do pedido. Guarde o seu PDF.
+      </li>
+    </ul>
     <p>
-      Os dados do formulário e o PDF são apagados automaticamente <strong>30 dias</strong> depois do
-      pedido.
+      Os prazos são aplicados por uma rotina automática que roda de hora em hora, então a exclusão
+      pode acontecer até cerca de uma hora depois do prazo.
+    </p>
+    <p>
+      Depois da exclusão, guardamos o registro do pagamento (valor, data e o código da cobrança no
+      processador de pagamento) pelo prazo das obrigações legais e fiscais, e informações
+      estatísticas do pedido (tipo e versão do documento, valor, situação e datas), sem os dados do
+      formulário nem o e-mail.
     </p>
 
     <h2>Com quem compartilhamos</h2>
     <p>
-      Não vendemos nem compartilhamos os seus dados para publicidade. Usamos serviços necessários
-      para o site funcionar: a hospedagem (Cloudflare), a verificação anti-robô (Cloudflare
-      Turnstile) e, no pagamento, o processador do Pix.
+      Só com serviços necessários para o site funcionar, que tratam os dados em nosso nome
+      (operadores):
+    </p>
+    <ul>
+      <li>
+        <strong>Cloudflare</strong>: hospedagem do site, banco de dados e armazenamento do PDF.
+      </li>
+      <li>
+        <strong>Cloudflare Turnstile</strong>: verificação anti-robô. Para impedir que robôs criem
+        pedidos em massa, a Cloudflare recebe o seu endereço IP e informações técnicas do navegador,
+        só para essa verificação.
+      </li>
+      <li>
+        <strong>Processador de pagamento Pix</strong>: recebe o que for necessário para gerar e
+        confirmar a cobrança.
+      </li>
+      <li>
+        <strong>Serviço de envio de e-mail</strong>: recebe o seu e-mail para entregar a mensagem
+        com o link do pedido.
+      </li>
+    </ul>
+
+    <h2>Seus direitos</h2>
+    <p>
+      Pela Lei Geral de Proteção de Dados (Lei nº 13.709/2018, art. 18), você pode pedir, a qualquer
+      momento:
+    </p>
+    <ul>
+      <li>confirmação de que tratamos dados seus e acesso a eles;</li>
+      <li>correção de dados incompletos, inexatos ou desatualizados;</li>
+      <li>anonimização, bloqueio ou eliminação de dados desnecessários ou excessivos;</li>
+      <li>portabilidade dos dados a outro fornecedor;</li>
+      <li>informação sobre com quem compartilhamos os seus dados.</li>
+    </ul>
+    <p>
+      Usamos os seus dados para montar e entregar o documento que você pediu, e não com base em
+      consentimento. Os direitos ligados ao consentimento (eliminação dos dados tratados com
+      consentimento e revogação dele) só se aplicam se algum tratamento depender do seu
+      consentimento.
+    </p>
+    <p>
+      Para exercer qualquer um desses direitos, escreva para <strong>[E-MAIL DE CONTATO]</strong>.
+      Como não há conta, podemos pedir o link do pedido para confirmar que ele é seu. Atendida a sua
+      solicitação, o pedido é apagado na hora e o link deixa de funcionar. Você também pode reclamar
+      à Autoridade Nacional de Proteção de Dados (ANPD).
+    </p>
+
+    <p class="muted small">
+      Veja também os <a href="/termos">termos de uso</a>.
     </p>
   </article>
 </Base>
 
 <style>
-  .privacy {
+  .legal {
     padding-top: 32px;
   }
 
-  .privacy h1 {
+  .legal h1 {
     margin: 0 0 6px;
     font-size: 32px;
   }
 
-  .privacy h2 {
+  .legal h2 {
     margin: 28px 0 8px;
     font-size: 20px;
   }
 
-  .privacy p {
+  .legal p,
+  .legal li {
     margin: 0 0 10px;
+  }
+
+  .legal ul {
+    padding-left: 20px;
+  }
+
+  .legal__draft {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--mint-2);
   }
 </style>

@@ -2,7 +2,7 @@
  * Caso de uso: consultar o pedido pelo token do link.
  * Devolve só o que a tela precisa, sem dado pessoal (nada de `formData` nem `email`).
  */
-import { isExpired, type Order, type OrderStatus } from '../orders';
+import { isExpired, retentionDeadline, type Order, type OrderStatus } from '../orders';
 import type { Clock, OrderRepository } from '../ports';
 import { hashToken, isValidTokenFormat } from '../token';
 
@@ -11,6 +11,7 @@ export interface OrderSummary {
   templateId: string;
   templateVersion: number;
   priceCents: number;
+  /** Prazo real de retenção: 48 h após a criação se não pago, `expiresAt` se pago. */
   expiresAt: Date;
 }
 
@@ -40,11 +41,12 @@ export async function getOrderSummary(
   const order = await findOrderByToken(token, deps.orders);
   if (!order) return null;
   return {
-    // Venceu o prazo mas o cron ainda não limpou: para a tela, já está expirado.
+    // Venceu o prazo (48 h sem pagamento ou 30 dias pago) mas o cron ainda não limpou:
+    // para a tela, já está expirado.
     status: isExpired(order, deps.clock.now()) ? 'expired' : order.status,
     templateId: order.templateId,
     templateVersion: order.templateVersion,
     priceCents: order.priceCents,
-    expiresAt: order.expiresAt,
+    expiresAt: retentionDeadline(order),
   };
 }

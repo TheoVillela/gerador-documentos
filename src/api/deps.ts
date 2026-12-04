@@ -11,6 +11,7 @@ import type {
   PaymentRepository,
 } from '../domain/ports';
 import type { TemplateCatalog } from '../domain/templates';
+import type { PurgeExpiredOrdersDeps } from '../domain/use-cases/purge-expired-orders';
 import { createDb } from '../infra/d1/db';
 import { D1OrderRepository } from '../infra/d1/order-repository';
 import { D1PaymentRepository } from '../infra/d1/payment-repository';
@@ -58,3 +59,15 @@ export const buildDeps: BuildDeps = (env) => {
     },
   };
 };
+
+/**
+ * Só o que o cron de limpeza usa (banco, storage, relógio): o `scheduled()` não monta
+ * captcha, templates nem health checks que nunca chamaria.
+ */
+export function buildPurgeDeps(env: Env): PurgeExpiredOrdersDeps {
+  return {
+    orders: new D1OrderRepository(createDb(env.DB)),
+    files: new R2FileStorage(env.FILES),
+    clock: systemClock,
+  };
+}

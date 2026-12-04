@@ -17,6 +17,13 @@ export interface LogFields {
   error?: string;
   component?: string;
   duration_ms?: number;
+  /** Etapa da limpeza que falhou (`cron.purge_failed`): `storage` ou `database`. */
+  stage?: 'storage' | 'database';
+  /** Contagens da limpeza (`cron.purge_done`, `cron.purge_capped`). */
+  erased?: number;
+  skipped?: number;
+  failed?: number;
+  batches?: number;
 }
 
 type Level = 'info' | 'warn' | 'error';

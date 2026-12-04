@@ -8,16 +8,20 @@
  * compare-and-set no banco (`UPDATE ... WHERE id = ? AND status = <origem>`).
  * Assim não existe caminho para `paid` sem um pagamento confirmado.
  */
-import type { Order } from './orders';
+import type { Order, OrderStatus } from './orders';
 import type { Payment } from './payments/payment';
 
 export interface Clock {
   now(): Date;
 }
 
-/** O mínimo que o cron precisa para apagar um pedido (sem dados pessoais). */
+/**
+ * O mínimo que o cron precisa para apagar um pedido (sem dados pessoais).
+ * `status` e `pdfKey` são os valores lidos, usados no compare-and-set do apagamento.
+ */
 export interface ExpiredOrderRef {
   id: string;
+  status: OrderStatus;
   pdfKey: string | null;
 }
 
@@ -31,17 +35,24 @@ export interface OrderRepository {
   markAwaitingPayment(id: string): Promise<boolean>;
   /** `paid → delivered`, gravando a chave do PDF final. `false` se não estava `paid`. */
   markDelivered(id: string, pdfKey: string): Promise<boolean>;
-  /** Pedidos com `expiresAt <= now` que ainda têm `formData`, `email` ou `pdfKey`. */
-  listExpired(now: Date, limit: number): Promise<ExpiredOrderRef[]>;
+  /**
+   * Pedidos vencidos (mesmo critério de `isExpired` em `orders.ts`: não pago há 48 h
+   * ou `expiresAt <= now`) que ainda têm `formData`, `email` ou `pdfKey`.
+   * Paginação por id: devolve só ids maiores que `afterId`, em ordem crescente de id.
+   * Assim um pedido que falhou (ex.: R2 fora do ar) não volta no lote seguinte da
+   * mesma execução, e o cron nunca fica preso nele.
+   */
+  listExpired(now: Date, limit: number, afterId?: string): Promise<ExpiredOrderRef[]>;
   /**
    * Apaga `formData`, `email` e `pdfKey` e marca `expired` (LGPD).
    * Ordem no cron: primeiro `FileStorage.delete(pdfKey)`, e só depois do sucesso
    * este método. Na ordem inversa, uma falha deixaria um PDF órfão no storage.
-   * Compare-and-set em `expectedPdfKey` (o valor lido no `listExpired`): devolve
-   * `false` se o PDF mudou nesse meio-tempo (ex.: entrega gravou um PDF); o próximo
-   * cron pega o pedido de novo, e nenhum PDF fica sem referência.
+   * Compare-and-set em `status` e `pdfKey` (os valores lidos no `listExpired`): devolve
+   * `false` se o pedido mudou nesse meio-tempo (ex.: o Pix foi confirmado, ou a entrega
+   * gravou um PDF); o próximo cron reavalia o pedido, e nada pago é apagado antes da hora
+   * nem fica PDF sem referência.
    */
-  erasePersonalData(id: string, expectedPdfKey: string | null): Promise<boolean>;
+  erasePersonalData(expected: ExpiredOrderRef): Promise<boolean>;
 }
 
 export type ConfirmPaymentResult =
