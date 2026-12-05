@@ -14,16 +14,19 @@ import type {
 import type { PaymentProvider } from '../domain/payments/provider';
 import type { TemplateCatalog } from '../domain/templates';
 import type { PurgeExpiredOrdersDeps } from '../domain/use-cases/purge-expired-orders';
+import { CloudflareRateLimiter } from '../infra/cloudflare-rate-limiter';
 import { createDb } from '../infra/d1/db';
 import { D1OrderRepository } from '../infra/d1/order-repository';
 import { D1PaymentRepository } from '../infra/d1/payment-repository';
 import { ResendMailer } from '../infra/email/resend';
+import { parseEnvironment } from '../infra/environment';
 import { MercadoPagoProvider } from '../infra/payments/mercadopago';
 import { R2FileStorage } from '../infra/r2-file-storage';
 import { parseSiteUrl } from '../infra/site-url';
 import { systemClock } from '../infra/system-clock';
 import { parseAllowedHostnames, TurnstileVerifier } from '../infra/turnstile';
 import { templates } from '../templates';
+import type { RateLimiters } from './rate-limit';
 
 /** Uma checagem de saúde: resolve se o componente responde, rejeita se não. */
 export type HealthCheck = () => Promise<void>;
@@ -48,6 +51,8 @@ export interface Deps {
   captcha: CaptchaVerifier;
   templates: TemplateCatalog;
   email: EmailConfig;
+  /** Um limitador por nome de `RATE_LIMITS` (ver src/api/rate-limit.ts). */
+  rateLimiters: RateLimiters;
   healthChecks: Readonly<Record<string, HealthCheck>>;
 }
 
@@ -55,6 +60,8 @@ export type BuildDeps = (env: Env) => Deps;
 
 export const buildDeps: BuildDeps = (env) => {
   const db = createDb(env.DB);
+  // Ausente ou desconhecido = produção: as travas de credencial de teste ficam ligadas.
+  const environment = parseEnvironment(env.ENVIRONMENT);
   return {
     orders: new D1OrderRepository(db),
     payments: new D1PaymentRepository(db),
@@ -62,6 +69,7 @@ export const buildDeps: BuildDeps = (env) => {
     // Sem o segredo do webhook, só o webhook recusa tudo (401 + log warn).
     paymentProvider: new MercadoPagoProvider({
       accessToken: env.MERCADOPAGO_ACCESS_TOKEN,
+      environment,
       webhookSecret: env.MERCADOPAGO_WEBHOOK_SECRET,
       now: () => systemClock.now(),
     }),
@@ -70,9 +78,11 @@ export const buildDeps: BuildDeps = (env) => {
     captcha: new TurnstileVerifier({
       secretKey: env.TURNSTILE_SECRET_KEY,
       allowedHostnames: parseAllowedHostnames(env.TURNSTILE_ALLOWED_HOSTNAMES),
+      environment,
     }),
     templates,
     email: buildEmailConfig(env),
+    rateLimiters: buildRateLimiters(env),
     // Só operações constantes e sem dados de usuário: a mensagem de erro não pode
     // carregar nada pessoal. `head` é operação classe B do R2 (barata) e não lista chaves.
     healthChecks: {
@@ -85,6 +95,21 @@ export const buildDeps: BuildDeps = (env) => {
     },
   };
 };
+
+/** Um limitador por binding `RATE_LIMIT_*` do wrangler.jsonc. */
+function buildRateLimiters(env: Env): RateLimiters {
+  return {
+    create_order_ip: new CloudflareRateLimiter(env.RATE_LIMIT_CREATE_ORDER_IP),
+    order_read_token: new CloudflareRateLimiter(env.RATE_LIMIT_ORDER_READ_TOKEN),
+    order_read_ip: new CloudflareRateLimiter(env.RATE_LIMIT_ORDER_READ_IP),
+    order_pdf_token: new CloudflareRateLimiter(env.RATE_LIMIT_ORDER_PDF_TOKEN),
+    order_pdf_ip: new CloudflareRateLimiter(env.RATE_LIMIT_ORDER_PDF_IP),
+    checkout_token: new CloudflareRateLimiter(env.RATE_LIMIT_CHECKOUT_TOKEN),
+    checkout_ip: new CloudflareRateLimiter(env.RATE_LIMIT_CHECKOUT_IP),
+    webhook_ip: new CloudflareRateLimiter(env.RATE_LIMIT_WEBHOOK_IP),
+    health_ip: new CloudflareRateLimiter(env.RATE_LIMIT_HEALTH_IP),
+  };
+}
 
 /**
  * Valida a configuração do e-mail ao montar as deps. Não lança: um `SITE_URL` errado não pode

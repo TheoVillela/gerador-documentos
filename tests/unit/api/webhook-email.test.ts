@@ -15,6 +15,7 @@ import { FakePaymentProvider } from '../helpers/fake-payment-provider';
 import { InMemoryFileStorage } from '../helpers/in-memory-file-storage';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import { InMemoryPaymentRepository } from '../helpers/in-memory-payment-repository';
+import { allowAllRateLimiters } from '../helpers/fake-rate-limiter';
 
 const AGORA = '2026-12-04T15:00:00.000Z';
 const REF = 'ORDTESTEMAIL1';
@@ -40,6 +41,7 @@ async function setup(mailer: Mailer = new FakeMailer()) {
     captcha: new FakeCaptcha('ok'),
     templates,
     email,
+    rateLimiters: allowAllRateLimiters(),
     healthChecks: {},
   });
   const tabToken = generateToken();

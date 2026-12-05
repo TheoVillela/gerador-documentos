@@ -27,6 +27,7 @@ import {
   MARCADORES_PESSOAIS,
   reciboFormData,
 } from '../../helpers/order-fixtures';
+import { allowAllRateLimiters } from '../helpers/fake-rate-limiter';
 
 const AGORA = '2026-12-03T15:00:00.000Z';
 const HOUR_MS = 60 * 60 * 1000;
@@ -46,6 +47,7 @@ function setup(captchaResult: CaptchaResult = 'ok') {
     captcha,
     templates,
     email: { enabled: false, reason: 'api_key_missing' },
+    rateLimiters: allowAllRateLimiters(),
     healthChecks: {},
   };
   const api = createApi(() => deps);
@@ -937,6 +939,8 @@ describe('GET /api/orders/current/preview: pior caso', () => {
       expect(res.headers.get('content-disposition')).toBe('inline; filename="recibo-previa.pdf"');
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
       expect(res.headers.get('cache-control')).toBe('no-store');
+      // Aberto direto por URL, o PDF roda sem script nem origem.
+      expect(res.headers.get('content-security-policy')).toBe('sandbox');
       const allHeaders = JSON.stringify([...res.headers.entries()]);
       expectNoPersonalData(allHeaders);
       expect(allHeaders).not.toContain(token);

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PaymentProviderError, type PaymentProvider } from '../../../src/domain/payments/provider';
+import { parseEnvironment, type AppEnvironment } from '../../../src/infra/environment';
 import {
   centsToDecimal,
   decimalToCents,
@@ -66,6 +67,7 @@ function provider(
   extra: { timeoutMs?: number; accessToken?: string } = {},
 ) {
   return new MercadoPagoProvider({
+    environment: 'development',
     accessToken: extra.accessToken ?? ACCESS_TOKEN,
     fetch: fetchImpl,
     timeoutMs: extra.timeoutMs,
@@ -160,7 +162,9 @@ describe('MercadoPagoProvider.createPixCharge: requisição', () => {
   });
 
   it('construir sem Access Token não lança (não derruba as outras rotas)', () => {
-    expect(() => new MercadoPagoProvider({ accessToken: '' })).not.toThrow();
+    expect(
+      () => new MercadoPagoProvider({ environment: 'development', accessToken: '' }),
+    ).not.toThrow();
   });
 });
 
@@ -511,9 +515,10 @@ describe('MercadoPagoProvider: fetch global', () => {
     });
     vi.stubGlobal('fetch', strictFetch);
 
-    const charge = await new MercadoPagoProvider({ accessToken: ACCESS_TOKEN }).createPixCharge(
-      input,
-    );
+    const charge = await new MercadoPagoProvider({
+      environment: 'development',
+      accessToken: ACCESS_TOKEN,
+    }).createPixCharge(input);
 
     expect(charge.providerRef).toBe(ORDER_ID);
     expect(strictFetch).toHaveBeenCalledOnce();
@@ -813,5 +818,67 @@ describe('MercadoPagoProvider: o Access Token nunca vaza', () => {
     const [url, init] = fetchSpy.mock.calls[0];
     expect(String(url)).not.toContain(ACCESS_TOKEN);
     expect(String(init?.body)).not.toContain(ACCESS_TOKEN);
+  });
+});
+
+describe('MercadoPagoProvider: travas de ambiente', () => {
+  /** Formato de credencial da Orders API (teste e produção começam igual): fictícia. */
+  const APP_USR_TOKEN = 'APP_USR-0000000000000000-000000-zzqficticio';
+
+  function build(environment: AppEnvironment, accessToken: string) {
+    const fetchSpy = fakeFetch(() => json(orderCreated(), 201));
+    const port = new MercadoPagoProvider({ environment, accessToken, fetch: fetchSpy });
+    return { port, fetchSpy };
+  }
+
+  it('produção com token TEST-: erro de configuração (500), log error sem o token, sem rede', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { port, fetchSpy } = build('production', ACCESS_TOKEN);
+
+    const err = await port.createPixCharge(input).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(PaymentProviderError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toEqual({
+      level: 'error',
+      event: 'config.test_credential',
+      component: 'mercadopago',
+    });
+    expect(String(error.mock.calls[0]?.[0])).not.toContain(ACCESS_TOKEN);
+  });
+
+  it('produção com token TEST-: a consulta do webhook (getCharge) também recusa', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { port, fetchSpy } = build('production', ACCESS_TOKEN);
+
+    await expect(port.getCharge(ORDER_ID)).rejects.toThrow('test credential');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['staging', 'development'] as const)('%s aceita o token TEST-', async (environment) => {
+    const { port, fetchSpy } = build(environment, ACCESS_TOKEN);
+
+    await port.createPixCharge(input);
+
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
+  it.each(['production', 'staging', 'development'] as const)(
+    '%s aceita APP_USR- (o prefixo não distingue teste de produção na Orders API)',
+    async (environment) => {
+      const { port, fetchSpy } = build(environment, APP_USR_TOKEN);
+
+      await port.createPixCharge(input);
+
+      expect(fetchSpy).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('ENVIRONMENT ausente = produção: recusa o token TEST-', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { port } = build(parseEnvironment(undefined), ACCESS_TOKEN);
+
+    await expect(port.createPixCharge(input)).rejects.toThrow('test credential');
   });
 });

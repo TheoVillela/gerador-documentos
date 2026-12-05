@@ -19,6 +19,8 @@ import {
   type WebhookRequest,
   type WebhookVerification,
 } from '../../domain/payments/provider';
+import type { AppEnvironment } from '../environment';
+import { log } from '../log';
 import { ORDER_ID_PATTERN, verifyMercadoPagoSignature } from './mercadopago-webhook';
 
 const API_BASE = 'https://api.mercadopago.com';
@@ -29,9 +31,21 @@ const MAX_COPY_PASTE_LENGTH = 1024;
 const MAX_QR_BASE64_LENGTH = 100_000;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
+/**
+ * Prefixo que só credencial de TESTE tem (produtos antigos do Mercado Pago). Na Orders API o
+ * Access Token de teste começa com `APP_USR`, igual ao de produção ("Nestas integrações, o
+ * Access Token de teste começa com o prefixo APP_USR", docs de credenciais, lidas em
+ * 05/12/2026: https://www.mercadopago.com.br/developers/pt/docs/your-integrations/credentials).
+ * Então o prefixo só dá uma regra segura num sentido: `TEST-` em produção é sempre erro;
+ * `APP_USR` não diz nada e passa em qualquer ambiente.
+ */
+const TEST_TOKEN_PREFIX = 'TEST-';
+
 export interface MercadoPagoOptions {
   /** `MERCADOPAGO_ACCESS_TOKEN` (de teste no sandbox, de produção em produção). */
   accessToken: string;
+  /** Em `production`, token com prefixo de teste conta como ausente (500 + log). */
+  environment: AppEnvironment;
   /**
    * `MERCADOPAGO_WEBHOOK_SECRET`: assinatura secreta da aplicação (Suas integrações →
    * Webhooks). Sem ela, todo webhook é recusado.
@@ -117,6 +131,13 @@ export class MercadoPagoProvider implements PaymentProvider {
     // Sem segredo é erro de deploy: lança (500 + log) só nas rotas que usam o gateway.
     // No construtor derrubaria toda requisição, inclusive o /api/health.
     if (!this.options.accessToken) throw new Error('MERCADOPAGO_ACCESS_TOKEN is not configured');
+    if (
+      this.options.environment === 'production' &&
+      this.options.accessToken.startsWith(TEST_TOKEN_PREFIX)
+    ) {
+      log.error({ event: 'config.test_credential', component: 'mercadopago' });
+      throw new Error('MERCADOPAGO_ACCESS_TOKEN is a test credential in production');
+    }
 
     const headers: Record<string, string> = {
       authorization: `Bearer ${this.options.accessToken}`,

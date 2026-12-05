@@ -18,8 +18,11 @@ import { downloadOrder } from '../domain/use-cases/download-order';
 import { getOrderSummary } from '../domain/use-cases/get-order';
 import { getOrderPreview } from '../domain/use-cases/get-order-preview';
 import type { AppEnv } from './app-env';
+import { bearerToken } from './bearer';
 import { logDelivered, logDeliveryFailure, logOrphan } from './delivery';
 import { errorName, log } from '../infra/log';
+import { PDF_CSP } from '../security-headers';
+import { rateLimit } from './rate-limit';
 
 /** Bem acima do maior formulário válido; o corpo é cortado ANTES de interpretar o JSON. */
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -65,14 +68,6 @@ function noStore(c: Context) {
   c.header('Cache-Control', 'no-store');
 }
 
-/** Token do cabeçalho `Authorization: Bearer <token>`; string vazia se ausente. */
-function bearerToken(c: Context): string {
-  const header = c.req.header('authorization') ?? '';
-  // O esquema não diferencia maiúsculas (RFC 9110); o token sim.
-  const match = /^bearer (\S+)$/i.exec(header);
-  return match?.[1] ?? '';
-}
-
 /** `application/json`, com ou sem parâmetros (`; charset=utf-8`), sem diferenciar maiúsculas. */
 function isJson(contentType: string | undefined): boolean {
   return contentType?.split(';')[0]?.trim().toLowerCase() === 'application/json';
@@ -86,8 +81,10 @@ ordersRoutes.use(async (c, next) => {
   await next();
 });
 
+// Limite antes do bodyLimit e do JSON: requisição barrada não custa nem a leitura do corpo.
 ordersRoutes.post(
   '/',
+  rateLimit('create_order_ip'),
   bodyLimit({
     maxSize: MAX_BODY_BYTES,
     onError: (c) => c.json({ error: 'payload_too_large' }, 413),
@@ -138,14 +135,14 @@ ordersRoutes.post(
   },
 );
 
-ordersRoutes.get('/current', async (c) => {
+ordersRoutes.get('/current', rateLimit('order_read_ip', 'order_read_token'), async (c) => {
   const summary = await getOrderSummary(bearerToken(c), c.var.deps);
   // Sem token, token mal formado ou inexistente: a mesma resposta (não revela se existe).
   if (!summary) return c.json({ error: 'not_found' }, 404);
   return c.json({ ...summary, expiresAt: summary.expiresAt.toISOString() });
 });
 
-ordersRoutes.get('/current/preview', async (c) => {
+ordersRoutes.get('/current/preview', rateLimit('order_pdf_ip', 'order_pdf_token'), async (c) => {
   // Falha do banco não é capturada aqui: vai para o onError global, como em `/current`.
   const result = await getOrderPreview(bearerToken(c), c.var.deps);
   if (!result.ok) {
@@ -167,6 +164,7 @@ ordersRoutes.get('/current/preview', async (c) => {
     // `inline`: abre no visualizador do navegador. Nome fixo, nunca dado da pessoa.
     'Content-Disposition': `inline; filename="${result.filename}"`,
     'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': PDF_CSP,
   });
 });
 
@@ -177,7 +175,7 @@ export const DOWNLOAD_RETRY_AFTER_SECONDS = 10;
  * PDF final. Só pedido pago, dentro do prazo e com dados; o resto é o mesmo 404 (não
  * revela se o pedido existe nem em que status está). `paid` sem PDF: entrega aqui mesmo.
  */
-ordersRoutes.get('/current/download', async (c) => {
+ordersRoutes.get('/current/download', rateLimit('order_pdf_ip', 'order_pdf_token'), async (c) => {
   // Falha do banco não é capturada aqui: vai para o onError global, como nas outras rotas.
   const result = await downloadOrder(bearerToken(c), c.var.deps);
   if (!result.ok) {
@@ -217,6 +215,7 @@ ordersRoutes.get('/current/download', async (c) => {
     // `attachment`: baixa o arquivo. Nome fixo pelo documento, nunca dado da pessoa.
     'Content-Disposition': `attachment; filename="${result.filename}"`,
     'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': PDF_CSP,
   });
 });
 
@@ -226,6 +225,7 @@ ordersRoutes.get('/current/download', async (c) => {
  */
 ordersRoutes.post(
   '/current/checkout',
+  rateLimit('checkout_ip', 'checkout_token'),
   bodyLimit({
     maxSize: MAX_CHECKOUT_BODY_BYTES,
     onError: (c) => c.json({ error: 'payload_too_large' }, 413),

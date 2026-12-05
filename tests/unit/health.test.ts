@@ -9,6 +9,7 @@ import type {
 } from '../../src/domain/ports';
 import type { PaymentProvider } from '../../src/domain/payments/provider';
 import type { TemplateCatalog } from '../../src/domain/templates';
+import { allowAllRateLimiters } from './helpers/fake-rate-limiter';
 
 /** Deps falsas: só os healthChecks importam aqui; o resto nunca é chamado. */
 function fakeDeps(healthChecks: Record<string, HealthCheck>): Deps {
@@ -21,6 +22,7 @@ function fakeDeps(healthChecks: Record<string, HealthCheck>): Deps {
     captcha: {} as CaptchaVerifier,
     templates: {} as TemplateCatalog,
     email: { enabled: false, reason: 'api_key_missing' },
+    rateLimiters: allowAllRateLimiters(),
     healthChecks,
   };
 }

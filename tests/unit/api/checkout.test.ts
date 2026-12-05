@@ -12,6 +12,7 @@ import { FakePaymentProvider } from '../helpers/fake-payment-provider';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import { InMemoryPaymentRepository } from '../helpers/in-memory-payment-repository';
 import { FakeCaptcha, MARCADORES_PESSOAIS, reciboFormData } from '../../helpers/order-fixtures';
+import { allowAllRateLimiters } from '../helpers/fake-rate-limiter';
 
 const AGORA = '2026-12-04T15:00:00.000Z';
 const HOUR_MS = 60 * 60 * 1000;
@@ -34,6 +35,7 @@ async function setup(orderOverrides: Partial<Order> = {}) {
     captcha,
     templates,
     email: { enabled: false, reason: 'api_key_missing' },
+    rateLimiters: allowAllRateLimiters(),
     healthChecks: {},
   };
   const token = generateToken();

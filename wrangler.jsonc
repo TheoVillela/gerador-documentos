@@ -28,14 +28,69 @@
   // (conta em src/scheduled.ts). Inválido → 40 + log warn.
   // SITE_URL: origem do site para o link do e-mail (só https; http só em localhost). Vazio ou
   // inválido = o e-mail não sai (log `email.skipped`, error). PLACEHOLDER: o domínio de produção.
+  // ENVIRONMENT: production | staging (o `development` só no .dev.vars). Ausente ou
+  // desconhecido = production (src/infra/environment.ts): em produção, chave de teste do
+  // Turnstile e token `TEST-` do Mercado Pago são recusados.
   // EMAIL_FROM: remetente. `onboarding@resend.dev` só entrega para o e-mail da própria conta
   // Resend; trocar pelo domínio verificado (SPF/DKIM) antes do lançamento.
   "vars": {
+    "ENVIRONMENT": "production",
     "TURNSTILE_ALLOWED_HOSTNAMES": "",
     "PURGE_MAX_ORDERS_PER_RUN": "40",
     "SITE_URL": "",
     "EMAIL_FROM": "DocGen <onboarding@resend.dev>",
   },
+  // Limites de requisição da API (Workers Rate Limiting). Os nomes e limites espelham
+  // RATE_LIMITS em src/api/rate-limit.ts (o teste rate-limit-config.test.ts confere): mudou lá,
+  // mude aqui. `namespace_id` é único na CONTA: produção usa 1001+, staging 2001+, para os
+  // contadores dos dois ambientes nunca se misturarem. Período: só 10 ou 60 s.
+  "ratelimits": [
+    {
+      "name": "RATE_LIMIT_CREATE_ORDER_IP",
+      "namespace_id": "1001",
+      "simple": { "limit": 20, "period": 60 },
+    },
+    {
+      "name": "RATE_LIMIT_ORDER_READ_TOKEN",
+      "namespace_id": "1002",
+      "simple": { "limit": 60, "period": 60 },
+    },
+    {
+      "name": "RATE_LIMIT_ORDER_READ_IP",
+      "namespace_id": "1003",
+      "simple": { "limit": 300, "period": 60 },
+    },
+    {
+      "name": "RATE_LIMIT_ORDER_PDF_TOKEN",
+      "namespace_id": "1004",
+      "simple": { "limit": 20, "period": 60 },
+    },
+    {
+      "name": "RATE_LIMIT_ORDER_PDF_IP",
+      "namespace_id": "1005",
+      "simple": { "limit": 60, "period": 60 },
+    },
+    {
+      "name": "RATE_LIMIT_CHECKOUT_TOKEN",
+      "namespace_id": "1006",
+      "simple": { "limit": 5, "period": 60 },
+    },
+    {
+      "name": "RATE_LIMIT_CHECKOUT_IP",
+      "namespace_id": "1007",
+      "simple": { "limit": 20, "period": 60 },
+    },
+    {
+      "name": "RATE_LIMIT_WEBHOOK_IP",
+      "namespace_id": "1008",
+      "simple": { "limit": 120, "period": 60 },
+    },
+    {
+      "name": "RATE_LIMIT_HEALTH_IP",
+      "namespace_id": "1009",
+      "simple": { "limit": 30, "period": 60 },
+    },
+  ],
   "triggers": {
     // Limpeza LGPD de hora em hora (minuto 0): os prazos de 48 h (sem pagamento) e
     // 30 dias (pago) são cumpridos com no máximo ~1 h de atraso.
@@ -71,11 +126,60 @@
       // subdomínio) em TURNSTILE_ALLOWED_HOSTNAMES e a URL https dele em SITE_URL, quando a
       // conta Cloudflare existir (issue do staging).
       "vars": {
+        "ENVIRONMENT": "staging",
         "TURNSTILE_ALLOWED_HOSTNAMES": "",
         "PURGE_MAX_ORDERS_PER_RUN": "40",
         "SITE_URL": "",
         "EMAIL_FROM": "DocGen <onboarding@resend.dev>",
       },
+      // Bindings não são herdados: os mesmos limitadores, com namespace próprio (2001+).
+      "ratelimits": [
+        {
+          "name": "RATE_LIMIT_CREATE_ORDER_IP",
+          "namespace_id": "2001",
+          "simple": { "limit": 20, "period": 60 },
+        },
+        {
+          "name": "RATE_LIMIT_ORDER_READ_TOKEN",
+          "namespace_id": "2002",
+          "simple": { "limit": 60, "period": 60 },
+        },
+        {
+          "name": "RATE_LIMIT_ORDER_READ_IP",
+          "namespace_id": "2003",
+          "simple": { "limit": 300, "period": 60 },
+        },
+        {
+          "name": "RATE_LIMIT_ORDER_PDF_TOKEN",
+          "namespace_id": "2004",
+          "simple": { "limit": 20, "period": 60 },
+        },
+        {
+          "name": "RATE_LIMIT_ORDER_PDF_IP",
+          "namespace_id": "2005",
+          "simple": { "limit": 60, "period": 60 },
+        },
+        {
+          "name": "RATE_LIMIT_CHECKOUT_TOKEN",
+          "namespace_id": "2006",
+          "simple": { "limit": 5, "period": 60 },
+        },
+        {
+          "name": "RATE_LIMIT_CHECKOUT_IP",
+          "namespace_id": "2007",
+          "simple": { "limit": 20, "period": 60 },
+        },
+        {
+          "name": "RATE_LIMIT_WEBHOOK_IP",
+          "namespace_id": "2008",
+          "simple": { "limit": 120, "period": 60 },
+        },
+        {
+          "name": "RATE_LIMIT_HEALTH_IP",
+          "namespace_id": "2009",
+          "simple": { "limit": 30, "period": 60 },
+        },
+      ],
       // De hora em hora, como em produção.
       "triggers": { "crons": ["0 * * * *"] },
       "d1_databases": [

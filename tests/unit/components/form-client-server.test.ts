@@ -27,6 +27,7 @@ import { FakeClock } from '../helpers/fake-clock';
 import { FakePaymentProvider } from '../helpers/fake-payment-provider';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import { FakeCaptcha } from '../../helpers/order-fixtures';
+import { allowAllRateLimiters } from '../helpers/fake-rate-limiter';
 
 function setup(captchaResult: CaptchaResult = 'ok') {
   const captcha = new FakeCaptcha(captchaResult);
@@ -39,6 +40,7 @@ function setup(captchaResult: CaptchaResult = 'ok') {
     captcha,
     templates,
     email: { enabled: false, reason: 'api_key_missing' },
+    rateLimiters: allowAllRateLimiters(),
     healthChecks: {},
   };
   return { api: createApi(() => deps), captcha };

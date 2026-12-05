@@ -18,6 +18,7 @@ import {
 import type { AppEnv } from './app-env';
 import { deliverAndLog, runAfterResponse } from './delivery';
 import { sendOrderLinkAndLog } from './order-link-email';
+import { rateLimit } from './rate-limit';
 import { log } from '../infra/log';
 
 /** Um aviso do Mercado Pago tem poucas centenas de bytes. */
@@ -49,6 +50,7 @@ export const webhooksRoutes = new Hono<AppEnv>();
 
 webhooksRoutes.post(
   '/pix',
+  rateLimit('webhook_ip'),
   bodyLimit({
     maxSize: MAX_WEBHOOK_BODY_BYTES,
     onError: (c) => c.json({ error: 'payload_too_large' }, 413),

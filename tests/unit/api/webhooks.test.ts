@@ -13,6 +13,7 @@ import { FakePaymentProvider } from '../helpers/fake-payment-provider';
 import { InMemoryFileStorage } from '../helpers/in-memory-file-storage';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import { InMemoryPaymentRepository } from '../helpers/in-memory-payment-repository';
+import { allowAllRateLimiters } from '../helpers/fake-rate-limiter';
 
 const AGORA = '2026-12-04T15:00:00.000Z';
 const REF = 'ORDTESTWEBHOOK1';
@@ -36,6 +37,7 @@ function setup() {
     captcha: new FakeCaptcha('ok'),
     templates,
     email: { enabled: false, reason: 'api_key_missing' },
+    rateLimiters: allowAllRateLimiters(),
     healthChecks: {},
   };
   const order: Order = {
