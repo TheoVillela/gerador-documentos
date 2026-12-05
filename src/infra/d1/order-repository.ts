@@ -1,6 +1,7 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { orders, type NewOrderRow } from '../../db/schema';
 import {
+  PAID_STATUSES,
   UNPAID_RETENTION_HOURS,
   UNPAID_STATUSES,
   type Order,
@@ -17,8 +18,17 @@ export class D1OrderRepository implements OrderRepository {
     await this.db.insert(orders).values(orderToRow(order));
   }
 
+  /**
+   * Uma consulta só, com os dois índices UNIQUE: nem o tempo diz qual token era.
+   * Se um hash casasse com o `token_hash` de um pedido e o `email_token_hash` de outro (só com
+   * o gerador repetindo 256 bits), a preferência é explícita: ganha o dono do `token_hash`,
+   * sem depender da ordem em que o SQLite devolve as linhas. `findFirst` já põe `LIMIT 1`.
+   */
   async findByTokenHash(tokenHash: string): Promise<Order | null> {
-    const row = await this.db.query.orders.findFirst({ where: eq(orders.tokenHash, tokenHash) });
+    const row = await this.db.query.orders.findFirst({
+      where: or(eq(orders.tokenHash, tokenHash), eq(orders.emailTokenHash, tokenHash)),
+      orderBy: sql`(${orders.tokenHash} = ${tokenHash}) DESC`,
+    });
     return row ? orderFromRow(row) : null;
   }
 
@@ -37,6 +47,21 @@ export class D1OrderRepository implements OrderRepository {
       .update(orders)
       .set({ email })
       .where(and(eq(orders.id, id), inArray(orders.status, [...UNPAID_STATUSES])));
+    return changesOf(result) === 1;
+  }
+
+  /** Compare-and-set: só grava se ainda nulo e o pedido estiver pago (ver a porta). */
+  async setEmailTokenHash(id: string, emailTokenHash: string): Promise<boolean> {
+    const result = await this.db
+      .update(orders)
+      .set({ emailTokenHash })
+      .where(
+        and(
+          eq(orders.id, id),
+          isNull(orders.emailTokenHash),
+          inArray(orders.status, [...PAID_STATUSES]),
+        ),
+      );
     return changesOf(result) === 1;
   }
 
@@ -74,7 +99,13 @@ export class D1OrderRepository implements OrderRepository {
   async erasePersonalData(expected: ExpiredOrderRef): Promise<boolean> {
     const result = await this.db
       .update(orders)
-      .set({ formData: null, email: null, pdfKey: null, status: 'expired' })
+      .set({
+        formData: null,
+        email: null,
+        pdfKey: null,
+        emailTokenHash: null,
+        status: 'expired',
+      })
       .where(
         and(
           eq(orders.id, expected.id),

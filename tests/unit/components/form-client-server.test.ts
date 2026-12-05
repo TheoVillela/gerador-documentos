@@ -38,6 +38,7 @@ function setup(captchaResult: CaptchaResult = 'ok') {
     clock: new FakeClock('2026-12-03T15:00:00.000Z'),
     captcha,
     templates,
+    email: { enabled: false, reason: 'api_key_missing' },
     healthChecks: {},
   };
   return { api: createApi(() => deps), captcha };

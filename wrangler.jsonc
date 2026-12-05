@@ -11,8 +11,14 @@
   // Declarar aqui faz o `wrangler types` gerar o Env sem depender do .dev.vars (o CI não tem).
   // MERCADOPAGO_ACCESS_TOKEN: Access Token do Mercado Pago (de TESTE fora de produção).
   // MERCADOPAGO_WEBHOOK_SECRET: assinatura secreta do webhook (x-signature) da aplicação.
+  // RESEND_API_KEY: chave da API do Resend (envio do link do pedido por e-mail).
   "secrets": {
-    "required": ["TURNSTILE_SECRET_KEY", "MERCADOPAGO_ACCESS_TOKEN", "MERCADOPAGO_WEBHOOK_SECRET"],
+    "required": [
+      "TURNSTILE_SECRET_KEY",
+      "MERCADOPAGO_ACCESS_TOKEN",
+      "MERCADOPAGO_WEBHOOK_SECRET",
+      "RESEND_API_KEY",
+    ],
   },
   // Hostnames aceitos na resposta do Turnstile (separados por vírgula). Vazio = todo
   // captcha é recusado (falha fechada). PLACEHOLDER: preencher com o domínio de
@@ -20,7 +26,16 @@
   // PURGE_MAX_ORDERS_PER_RUN: pedidos limpos por execução do cron (1 a 900). 40 cabe no
   // limite de 50 consultas ao D1 por invocação do Workers Free; no Paid dá para subir
   // (conta em src/scheduled.ts). Inválido → 40 + log warn.
-  "vars": { "TURNSTILE_ALLOWED_HOSTNAMES": "", "PURGE_MAX_ORDERS_PER_RUN": "40" },
+  // SITE_URL: origem do site para o link do e-mail (só https; http só em localhost). Vazio ou
+  // inválido = o e-mail não sai (log `email.skipped`, error). PLACEHOLDER: o domínio de produção.
+  // EMAIL_FROM: remetente. `onboarding@resend.dev` só entrega para o e-mail da própria conta
+  // Resend; trocar pelo domínio verificado (SPF/DKIM) antes do lançamento.
+  "vars": {
+    "TURNSTILE_ALLOWED_HOSTNAMES": "",
+    "PURGE_MAX_ORDERS_PER_RUN": "40",
+    "SITE_URL": "",
+    "EMAIL_FROM": "DocGen <onboarding@resend.dev>",
+  },
   "triggers": {
     // Limpeza LGPD de hora em hora (minuto 0): os prazos de 48 h (sem pagamento) e
     // 30 dias (pago) são cumpridos com no máximo ~1 h de atraso.
@@ -43,16 +58,24 @@
       "name": "gerador-documentos-staging",
       // MERCADOPAGO_ACCESS_TOKEN: Access Token do Mercado Pago (de TESTE fora de produção).
       // MERCADOPAGO_WEBHOOK_SECRET: assinatura secreta do webhook da aplicação de teste.
+      // RESEND_API_KEY: chave da API do Resend (a do staging não é a de produção).
       "secrets": {
         "required": [
           "TURNSTILE_SECRET_KEY",
           "MERCADOPAGO_ACCESS_TOKEN",
           "MERCADOPAGO_WEBHOOK_SECRET",
+          "RESEND_API_KEY",
         ],
       },
       // "vars" não são herdadas. PLACEHOLDER: o hostname do staging (*.workers.dev ou
-      // subdomínio) quando a conta Cloudflare existir (issue do staging).
-      "vars": { "TURNSTILE_ALLOWED_HOSTNAMES": "", "PURGE_MAX_ORDERS_PER_RUN": "40" },
+      // subdomínio) em TURNSTILE_ALLOWED_HOSTNAMES e a URL https dele em SITE_URL, quando a
+      // conta Cloudflare existir (issue do staging).
+      "vars": {
+        "TURNSTILE_ALLOWED_HOSTNAMES": "",
+        "PURGE_MAX_ORDERS_PER_RUN": "40",
+        "SITE_URL": "",
+        "EMAIL_FROM": "DocGen <onboarding@resend.dev>",
+      },
       // De hora em hora, como em produção.
       "triggers": { "crons": ["0 * * * *"] },
       "d1_databases": [

@@ -105,6 +105,7 @@ function setup(
     clock: new FakeClock(AGORA),
     captcha: new FakeCaptcha('ok'),
     templates,
+    email: { enabled: false, reason: 'api_key_missing' },
     healthChecks: {},
   };
   const order: Order = {

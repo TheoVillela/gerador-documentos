@@ -7,6 +7,7 @@ import type {
   CaptchaVerifier,
   Clock,
   FileStorage,
+  Mailer,
   OrderRepository,
   PaymentRepository,
 } from '../domain/ports';
@@ -16,14 +17,27 @@ import type { PurgeExpiredOrdersDeps } from '../domain/use-cases/purge-expired-o
 import { createDb } from '../infra/d1/db';
 import { D1OrderRepository } from '../infra/d1/order-repository';
 import { D1PaymentRepository } from '../infra/d1/payment-repository';
+import { ResendMailer } from '../infra/email/resend';
 import { MercadoPagoProvider } from '../infra/payments/mercadopago';
 import { R2FileStorage } from '../infra/r2-file-storage';
+import { parseSiteUrl } from '../infra/site-url';
 import { systemClock } from '../infra/system-clock';
 import { parseAllowedHostnames, TurnstileVerifier } from '../infra/turnstile';
 import { templates } from '../templates';
 
 /** Uma checagem de saúde: resolve se o componente responde, rejeita se não. */
 export type HealthCheck = () => Promise<void>;
+
+/**
+ * Envio do link do pedido por e-mail. Desligado não é erro de requisição: o webhook e o
+ * download seguem iguais, e o motivo vai para o log `email.skipped` a cada envio pulado.
+ * - `api_key_missing`: sem `RESEND_API_KEY` (normal no dev; staging/produção exigem a chave).
+ * - `site_url_invalid`: `SITE_URL` vazia, sem https fora de localhost, ou com caminho.
+ * - `sender_missing`: `EMAIL_FROM` vazio.
+ */
+export type EmailConfig =
+  | { enabled: true; mailer: Mailer; siteUrl: string }
+  | { enabled: false; reason: 'api_key_missing' | 'site_url_invalid' | 'sender_missing' };
 
 export interface Deps {
   orders: OrderRepository;
@@ -33,6 +47,7 @@ export interface Deps {
   clock: Clock;
   captcha: CaptchaVerifier;
   templates: TemplateCatalog;
+  email: EmailConfig;
   healthChecks: Readonly<Record<string, HealthCheck>>;
 }
 
@@ -57,6 +72,7 @@ export const buildDeps: BuildDeps = (env) => {
       allowedHostnames: parseAllowedHostnames(env.TURNSTILE_ALLOWED_HOSTNAMES),
     }),
     templates,
+    email: buildEmailConfig(env),
     // Só operações constantes e sem dados de usuário: a mensagem de erro não pode
     // carregar nada pessoal. `head` é operação classe B do R2 (barata) e não lista chaves.
     healthChecks: {
@@ -69,6 +85,26 @@ export const buildDeps: BuildDeps = (env) => {
     },
   };
 };
+
+/**
+ * Valida a configuração do e-mail ao montar as deps. Não lança: um `SITE_URL` errado não pode
+ * derrubar o site inteiro (nem o /api/health), só desligar o e-mail, com log a cada envio.
+ */
+export function buildEmailConfig(
+  // `string`, não `Env`: o `wrangler types` tipa as vars como o literal do wrangler.jsonc.
+  env: { RESEND_API_KEY?: string; SITE_URL?: string; EMAIL_FROM?: string },
+): EmailConfig {
+  // A chave primeiro: no dev sem chave, o motivo é esse (warn), não a falta do SITE_URL.
+  if (!env.RESEND_API_KEY) return { enabled: false, reason: 'api_key_missing' };
+  const siteUrl = parseSiteUrl(env.SITE_URL);
+  if (!siteUrl) return { enabled: false, reason: 'site_url_invalid' };
+  if (!env.EMAIL_FROM) return { enabled: false, reason: 'sender_missing' };
+  return {
+    enabled: true,
+    mailer: new ResendMailer({ apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM }),
+    siteUrl,
+  };
+}
 
 /**
  * Só o que o cron de limpeza usa (banco, storage, relógio): o `scheduled()` não monta

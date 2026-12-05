@@ -53,6 +53,19 @@ export function availableUntilText(expiresAt: Date | null): string {
   return `Disponível para download até ${formatDateTime(expiresAt)}. Depois disso, o documento e os seus dados são apagados.`;
 }
 
+/**
+ * Aviso das telas "Preparando" e "pronto". Não afirma que o e-mail saiu (a tela não sabe):
+ * cita o endereço só quando esta aba o conhece (digitado no checkout desta sessão). Aberto
+ * pelo link do e-mail, o endereço não é mostrado. Nos dois casos, pede para baixar agora: o
+ * token só vive nesta aba.
+ */
+export function emailNoticeText(email: string | null): string {
+  if (email) {
+    return `Também mandamos este link para ${email}. Baixe o PDF agora: se o e-mail não chegar (confira o spam), fechar esta aba encerra o acesso.`;
+  }
+  return 'Baixe o PDF agora e guarde o arquivo: fechar esta aba encerra o acesso por aqui.';
+}
+
 /** O que a tela faz com uma resposta de erro do download. */
 export type DownloadFailure =
   { kind: 'not_found' } | { kind: 'retry'; message: string } | { kind: 'support'; message: string };

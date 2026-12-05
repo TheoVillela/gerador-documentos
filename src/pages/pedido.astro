@@ -158,6 +158,7 @@ const directory = JSON.stringify(
           <span class="muted" data-el="pix-doc-name"></span>
           <strong class="order__price" data-el="pix-price"></strong>
         </div>
+        <p class="small" data-el="pix-email"></p>
         <div class="order__pix-code" data-el="pix-code-block">
           <img
             class="order__qr"
@@ -223,6 +224,7 @@ const directory = JSON.stringify(
       <div class="order__status">
         <p>Recebemos o seu Pix. Em instantes o PDF fica pronto para baixar.</p>
       </div>
+      <p class="muted small" data-el="preparing-email-notice"></p>
       <div class="order__actions" data-el="preparing-actions" hidden>
         <p class="muted small">Está demorando? Toque para gerar e baixar agora.</p>
         <button type="button" class="button button--block" data-el="preparing-download">
@@ -243,6 +245,7 @@ const directory = JSON.stringify(
       <p class="muted small" data-el="download-status" aria-live="polite"></p>
       <p class="order__error" data-el="download-error" role="alert"></p>
       <p class="muted small" data-el="download-deadline"></p>
+      <p class="muted small" data-el="ready-email-notice"></p>
     </section>
   </div>
 </Base>

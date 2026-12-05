@@ -20,6 +20,7 @@ function fakeDeps(healthChecks: Record<string, HealthCheck>): Deps {
     clock: { now: () => new Date('2026-12-02T12:00:00.000Z') },
     captcha: {} as CaptchaVerifier,
     templates: {} as TemplateCatalog,
+    email: { enabled: false, reason: 'api_key_missing' },
     healthChecks,
   };
 }

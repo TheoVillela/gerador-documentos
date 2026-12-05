@@ -12,6 +12,7 @@
 import {
   availableUntilText,
   DELIVERY_POLL_INTERVAL_MS,
+  emailNoticeText,
   downloadFailure,
   filenameFromDisposition,
   shouldKeepWaitingForDelivery,
@@ -29,6 +30,8 @@ export interface DeliveryOptions {
 export interface Delivery {
   /** Pedido pago: vai para "pronto" (`delivered`) ou "preparando" (`paid`, consulta até ficar pronto). */
   open(summary: { status: string; expiresAt: Date | null }): void;
+  /** E-mail digitado no checkout desta aba (só em memória), para o aviso do link. */
+  setEmail(email: string): void;
 }
 
 /** Quanto tempo o `blob:` do PDF continua válido depois do clique (o navegador já copiou). */
@@ -38,6 +41,7 @@ export function initDelivery({ el, show, headers }: DeliveryOptions): Delivery {
   /** Os dois botões "Baixar PDF": o da tela "pronto" e o que aparece em "preparando". */
   const buttons = [el('download'), el('preparing-download')];
   let expiresAt: Date | null = null;
+  let email: string | null = null;
   let polling = false;
   let polls = 0;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -46,9 +50,16 @@ export function initDelivery({ el, show, headers }: DeliveryOptions): Delivery {
   /** Falhas seguidas do download (zera no sucesso): na terceira, a tela indica o suporte. */
   let failures = 0;
 
+  const renderEmailNotice = () => {
+    const text = emailNoticeText(email);
+    setText(el('preparing-email-notice'), text);
+    setText(el('ready-email-notice'), text);
+  };
+
   const showReady = () => {
     stopPolling();
     setText(el('download-deadline'), availableUntilText(expiresAt));
+    renderEmailNotice();
     setText(el('download-error'), '');
     setText(el('download-status'), '');
     show('ready');
@@ -135,6 +146,7 @@ export function initDelivery({ el, show, headers }: DeliveryOptions): Delivery {
     }
     toggle(el('preparing-actions'), false);
     setText(el('preparing-download-error'), '');
+    renderEmailNotice();
     show('preparing');
     watchVisibility();
     stopPolling();
@@ -202,7 +214,11 @@ export function initDelivery({ el, show, headers }: DeliveryOptions): Delivery {
     () => void downloadPdf(el('preparing-download-error')),
   );
 
-  return { open };
+  const setEmail: Delivery['setEmail'] = (value) => {
+    email = value;
+  };
+
+  return { open, setEmail };
 }
 
 /** Link temporário com `download`: o navegador salva o arquivo em vez de navegar. */

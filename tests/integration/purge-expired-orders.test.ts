@@ -247,8 +247,11 @@ describe('purgeExpiredOrders com D1 e R2 reais', () => {
   });
 
   describe('o que fica no banco depois da limpeza', () => {
-    it('ficam status expired, template, versão, valor e datas; form_data, email e pdf_key ficam nulos', async () => {
-      const pedido = await criar('delivered', { pdfKey: `pdf/${crypto.randomUUID()}.pdf` });
+    it('ficam status expired, template, versão, valor e datas; form_data, email, pdf_key e email_token_hash ficam nulos', async () => {
+      const pedido = await criar('delivered', {
+        pdfKey: `pdf/${crypto.randomUUID()}.pdf`,
+        emailTokenHash: 'e'.repeat(64),
+      });
       vi.setSystemTime(depoisDe(RETENTION_DAYS * DIA_MS));
 
       await limpar();
@@ -263,6 +266,7 @@ describe('purgeExpiredOrders com D1 e R2 reais', () => {
         form_data: null,
         email: null,
         pdf_key: null,
+        email_token_hash: null,
         created_at: pedido.createdAt.getTime(),
         expires_at: pedido.expiresAt.getTime(),
       });

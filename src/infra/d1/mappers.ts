@@ -10,6 +10,7 @@ export function orderFromRow(row: OrderRow): Order {
   return {
     id: row.id,
     tokenHash: row.tokenHash,
+    emailTokenHash: row.emailTokenHash,
     templateId: row.templateId,
     templateVersion: row.templateVersion,
     formData: row.formData ?? null,
@@ -26,6 +27,7 @@ export function orderToRow(order: Order): NewOrderRow {
   return {
     id: order.id,
     tokenHash: order.tokenHash,
+    emailTokenHash: order.emailTokenHash,
     templateId: order.templateId,
     templateVersion: order.templateVersion,
     formData: order.formData,

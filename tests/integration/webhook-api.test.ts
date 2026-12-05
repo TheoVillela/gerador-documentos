@@ -146,9 +146,14 @@ describe('Webhook Pix com D1 real', () => {
    * fora: a entrega tem os testes dela em delivery-api.test.ts.
    */
   function events(): string[] {
-    return logs
-      .flatMap((spy) => spy.mock.calls.map((args) => String(JSON.parse(String(args[0])).event)))
-      .filter((e) => !e.startsWith('delivery.') && e !== 'order.delivered');
+    return (
+      logs
+        .flatMap((spy) => spy.mock.calls.map((args) => String(JSON.parse(String(args[0])).event)))
+        // Entrega e e-mail têm os próprios testes (delivery-api, order-link-email).
+        .filter(
+          (e) => !e.startsWith('delivery.') && !e.startsWith('email.') && e !== 'order.delivered',
+        )
+    );
   }
 
   it('assinatura válida + API paga: pedido e pagamento pagos', async () => {

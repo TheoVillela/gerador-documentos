@@ -33,6 +33,7 @@ async function setup(orderOverrides: Partial<Order> = {}) {
     clock,
     captcha,
     templates,
+    email: { enabled: false, reason: 'api_key_missing' },
     healthChecks: {},
   };
   const token = generateToken();

@@ -45,6 +45,7 @@ function setup(captchaResult: CaptchaResult = 'ok') {
     clock,
     captcha,
     templates,
+    email: { enabled: false, reason: 'api_key_missing' },
     healthChecks: {},
   };
   const api = createApi(() => deps);

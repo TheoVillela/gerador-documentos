@@ -28,6 +28,10 @@ export const orders = sqliteTable(
     id: text('id').primaryKey(), // uuid
     // Hash (SHA-256) do token secreto do link. O token puro nunca é gravado.
     tokenHash: text('token_hash').notNull().unique(),
+    // Hash (SHA-256) do segundo token, o do link mandado por e-mail depois do pagamento.
+    // Nulo até o e-mail sair (e de novo depois da limpeza LGPD). Gravado com compare-and-set
+    // "só se nulo": é o que garante um e-mail só por pedido.
+    emailTokenHash: text('email_token_hash').unique(),
     templateId: text('template_id').notNull(),
     templateVersion: integer('template_version').notNull(),
     // Dados pessoais: ficam nulos depois da limpeza de 30 dias (LGPD).

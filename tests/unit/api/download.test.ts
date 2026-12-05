@@ -38,6 +38,7 @@ function setup() {
     clock,
     captcha: new FakeCaptcha('ok'),
     templates,
+    email: { enabled: false, reason: 'api_key_missing' },
     healthChecks: {},
   };
   const api = createApi(() => deps);

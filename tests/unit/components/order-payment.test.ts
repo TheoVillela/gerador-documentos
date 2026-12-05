@@ -123,6 +123,9 @@ function buildPage() {
     'pix-copy-status': new FakeElement(),
     'pix-status-title': new FakeElement(),
     'pix-status-text': new FakeElement(),
+    'pix-email': new FakeElement(),
+    'preparing-email-notice': new FakeElement(),
+    'ready-email-notice': new FakeElement(),
     'pix-new': new FakeButton(),
     'pix-check': new FakeButton(),
     download: new FakeButton(),
@@ -388,6 +391,50 @@ describe('/pedido: tela do Pix', () => {
     expect(page.els['pix-new']?.hidden).toBe(true);
   });
 
+  it('mostra para onde vai o link (o e-mail digitado), antes de pagar', async () => {
+    const page = await openPix();
+
+    expect(page.els['pix-email']?.textContent).toBe(`O link do documento vai para ${EMAIL}.`);
+  });
+
+  it('e-mail com espaços nas pontas: mostra o mesmo valor enviado à API, sem os espaços', async () => {
+    const page = await openCheckout();
+    page.turnstile.solve();
+    await submit(page, `  ${EMAIL}  `);
+
+    const [[, init]] = page.fetchFake.mock.calls.filter(
+      ([url]) => String(url) === '/api/orders/current/checkout',
+    );
+    expect(JSON.parse(String(init?.body)).email).toBe(EMAIL);
+    expect(page.els['pix-email']?.textContent).toBe(`O link do documento vai para ${EMAIL}.`);
+  });
+
+  it('checkout recusado (422): não mostra e-mail nenhum na tela do Pix', async () => {
+    const page = await openCheckout({
+      '/api/orders/current/checkout': () => json({ error: 'invalid_email' }, 422),
+    });
+    page.turnstile.solve();
+    await submit(page);
+
+    expect(page.els['pix-email']?.textContent).toBe('');
+  });
+
+  it('pago depois do Pix: "Preparando" cita o e-mail desta aba e pede para baixar agora', async () => {
+    let status = 'awaiting_payment';
+    const page = await openPix({
+      '/api/orders/current': () => json({ ...SUMMARY, status }),
+    });
+    status = 'paid';
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settle();
+
+    expect(page.visible()).toEqual(['preparing']);
+    const notice = page.els['preparing-email-notice']?.textContent ?? '';
+    expect(notice).toContain(`Também mandamos este link para ${EMAIL}.`);
+    expect(notice).toContain('Baixe o PDF agora');
+    expect(notice).toContain('spam');
+  });
+
   it('sem QR: esconde a imagem e mantém o copia e cola', async () => {
     const page = await openPix({
       '/api/orders/current/checkout': () =>
@@ -512,6 +559,11 @@ describe('/pedido: pedido já pago ao abrir', () => {
 
     expect(page.visible()).toEqual(['ready']);
     expect(browser.fetchFake).toHaveBeenCalledOnce();
+    // Aberto pelo link (sem checkout nesta aba): não cita e-mail nenhum, mas pede para baixar.
+    const notice = page.els['ready-email-notice']?.textContent ?? '';
+    expect(notice).not.toContain('@');
+    expect(notice).not.toContain('mandamos');
+    expect(notice).toContain('Baixe o PDF agora');
   });
 
   it('paid → "Preparando o seu documento...", sem prévia', async () => {

@@ -13,6 +13,7 @@ import {
 const pedido: Order = {
   id: '6f1c0e9a-0000-4000-8000-000000000001',
   tokenHash: 'a'.repeat(64),
+  emailTokenHash: 'b'.repeat(64),
   templateId: 'recibo',
   templateVersion: 3,
   formData: { pagador: 'Joana Exemplo', itens: [{ valorCentavos: 1000 }], obs: 'Ação "ç"' },
