@@ -194,6 +194,7 @@ describe('verifyMercadoPagoSignature', () => {
 describe('MercadoPagoProvider.verifyWebhook', () => {
   function provider(webhookSecret: string | undefined) {
     const port: PaymentProvider = new MercadoPagoProvider({
+      environment: 'development',
       accessToken: 'TEST-ficticio',
       webhookSecret,
       fetch: async () => {

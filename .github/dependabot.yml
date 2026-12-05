@@ -1,0 +1,20 @@
+# Atualizações de dependência por pull request, revisadas à mão (sem auto-merge).
+# Docs: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  # Actions do CI: fixadas por SHA; o Dependabot troca o SHA e o comentário da versão.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+  # npm: PRs semanais. Pacote novo com script de instalação continua bloqueado pelo
+  # allowScripts do npm 11 até alguém revisar (o CI falha no `npm ci`).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore

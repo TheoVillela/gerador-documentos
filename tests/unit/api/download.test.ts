@@ -20,6 +20,7 @@ import { FakePaymentProvider } from '../helpers/fake-payment-provider';
 import { InMemoryFileStorage } from '../helpers/in-memory-file-storage';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import { bodyTexts, readPdf } from '../helpers/pdf-reader';
+import { allowAllRateLimiters } from '../helpers/fake-rate-limiter';
 
 const AGORA = '2026-12-04T15:00:00.000Z';
 const HOUR_MS = 60 * 60 * 1000;
@@ -39,6 +40,7 @@ function setup() {
     captcha: new FakeCaptcha('ok'),
     templates,
     email: { enabled: false, reason: 'api_key_missing' },
+    rateLimiters: allowAllRateLimiters(),
     healthChecks: {},
   };
   const api = createApi(() => deps);
@@ -138,6 +140,8 @@ describe('GET /api/orders/current/download', () => {
     expect(res.headers.get('content-disposition')).toBe('attachment; filename="recibo.pdf"');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    // Aberto direto por URL, o PDF roda sem script nem origem.
+    expect(res.headers.get('content-security-policy')).toBe('sandbox');
     const allHeaders = JSON.stringify([...res.headers.entries()]);
     for (const marcador of MARCADORES_PESSOAIS) expect(allHeaders).not.toContain(marcador);
     expect(allHeaders).not.toContain(token);

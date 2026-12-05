@@ -16,6 +16,7 @@ import { FakeCaptcha, MARCADORES_PESSOAIS, reciboFormData } from '../../helpers/
 import { FakeClock } from '../helpers/fake-clock';
 import { InMemoryOrderRepository } from '../helpers/in-memory-order-repository';
 import { InMemoryPaymentRepository } from '../helpers/in-memory-payment-repository';
+import { allowAllRateLimiters } from '../helpers/fake-rate-limiter';
 
 /**
  * Webhook Pix tentando quebrar o fluxo, com a assinatura HMAC DE VERDADE
@@ -85,6 +86,7 @@ function setup(
   const gatewayUrls: string[] = [];
   let gateway: Gateway = opts.gateway ?? { kind: 'responde', body: orderDoGateway({}) };
   const provider = new MercadoPagoProvider({
+    environment: 'development',
     accessToken: ACCESS_TOKEN,
     webhookSecret: SECRET,
     now: () => AGORA,
@@ -106,6 +108,7 @@ function setup(
     captcha: new FakeCaptcha('ok'),
     templates,
     email: { enabled: false, reason: 'api_key_missing' },
+    rateLimiters: allowAllRateLimiters(),
     healthChecks: {},
   };
   const order: Order = {

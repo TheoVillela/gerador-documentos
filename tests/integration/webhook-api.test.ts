@@ -71,6 +71,7 @@ describe('Webhook Pix com D1 real', () => {
     api = createApi((env) => ({
       ...buildDeps(env),
       paymentProvider: new MercadoPagoProvider({
+        environment: 'development',
         accessToken: 'TEST-ficticio',
         webhookSecret: SECRET,
         now: () => AGORA,

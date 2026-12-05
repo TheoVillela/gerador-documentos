@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseAllowedHostnames, TurnstileVerifier } from '../../../src/infra/turnstile';
+import { parseEnvironment, type AppEnvironment } from '../../../src/infra/environment';
+import {
+  parseAllowedHostnames,
+  TURNSTILE_TEST_SECRET_KEYS,
+  TurnstileVerifier,
+} from '../../../src/infra/turnstile';
 
 const SECRET = '1x0000000000000000000000000000000AA'; // chave de teste oficial (pública)
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -23,6 +28,7 @@ const json = (body: unknown, status = 200) =>
 
 function verifier(fetchImpl: typeof fetch, timeoutMs?: number) {
   return new TurnstileVerifier({
+    environment: 'development',
     secretKey: SECRET,
     allowedHostnames: [HOST],
     fetch: fetchImpl,
@@ -163,12 +169,20 @@ describe('TurnstileVerifier: entrada recusada sem ir à rede', () => {
 
 describe('TurnstileVerifier: configuração', () => {
   it('construir sem segredo não lança (não derruba o /api/health)', () => {
-    expect(() => new TurnstileVerifier({ secretKey: '', allowedHostnames: [HOST] })).not.toThrow();
+    expect(
+      () =>
+        new TurnstileVerifier({
+          environment: 'development',
+          secretKey: '',
+          allowedHostnames: [HOST],
+        }),
+    ).not.toThrow();
   });
 
   it('verify sem segredo lança erro de configuração e não chama o fetch', async () => {
     const fetchSpy = fakeFetch(() => json(OK));
     const semSegredo = new TurnstileVerifier({
+      environment: 'development',
       secretKey: '',
       allowedHostnames: [HOST],
       fetch: fetchSpy,
@@ -180,6 +194,7 @@ describe('TurnstileVerifier: configuração', () => {
 
   it('segredo undefined (binding ausente no Worker) também lança no verify', async () => {
     const semBinding = new TurnstileVerifier({
+      environment: 'development',
       secretKey: undefined as unknown as string,
       allowedHostnames: [HOST],
       fetch: fakeFetch(() => json(OK)),
@@ -206,6 +221,7 @@ describe('TurnstileVerifier: fetch global', () => {
     vi.stubGlobal('fetch', strictFetch);
 
     const result = await new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: [HOST],
     }).verify('token', null, ACTION);
@@ -222,6 +238,7 @@ describe('TurnstileVerifier: fetch global', () => {
     );
 
     const result = await new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: [HOST],
     }).verify('zzq-token', null, ACTION);
@@ -275,6 +292,7 @@ describe('TurnstileVerifier: ação e hostname', () => {
 
   it('hostname compara sem diferenciar maiúsculas (na resposta e na lista)', async () => {
     const v = new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: [' DocGen.TEST '],
       fetch: fakeFetch(() => json({ ...OK, hostname: 'DOCGEN.test' })),
@@ -285,6 +303,7 @@ describe('TurnstileVerifier: ação e hostname', () => {
 
   it('aceita qualquer hostname da lista', async () => {
     const v = new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: ['a.example', HOST],
       fetch: fakeFetch(() => json(OK)),
@@ -296,7 +315,12 @@ describe('TurnstileVerifier: ação e hostname', () => {
   it('lista vazia → rejected sem chamar a Cloudflare, com warn de configuração', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fetchSpy = fakeFetch(() => json(OK));
-    const v = new TurnstileVerifier({ secretKey: SECRET, allowedHostnames: [], fetch: fetchSpy });
+    const v = new TurnstileVerifier({
+      environment: 'development',
+      secretKey: SECRET,
+      allowedHostnames: [],
+      fetch: fetchSpy,
+    });
 
     expect(await v.verify('t', null, ACTION)).toBe('rejected');
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -310,6 +334,7 @@ describe('TurnstileVerifier: ação e hostname', () => {
   it('lista só com espaços e vírgulas conta como vazia', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const v = new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: parseAllowedHostnames(' , ,'),
       fetch: fakeFetch(() => json(OK)),
@@ -350,6 +375,7 @@ describe('TurnstileVerifier: chave secreta de teste da Cloudflare', () => {
 
   const testVerifier = (body: unknown, hosts = ['example.com']) =>
     new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: hosts,
       fetch: fakeFetch(() => json(body)),
@@ -428,6 +454,7 @@ describe('TurnstileVerifier: pior caso da resposta da Cloudflare', () => {
     ],
   ])('sem action e %s → rejected (só a chave de teste dispensa a action)', async (_, body) => {
     const v = new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: ['example.com'],
       fetch: fakeFetch(() => json(body)),
@@ -444,6 +471,7 @@ describe('TurnstileVerifier: pior caso da resposta da Cloudflare', () => {
       metadata: { result_with_testing_key: true },
     };
     const v = new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: ['example.com'],
       fetch: fakeFetch(() => json(body)),
@@ -480,6 +508,7 @@ describe('TurnstileVerifier: pior caso da resposta da Cloudflare', () => {
 
   it('lista vinda da variável com espaços, vírgulas extras e maiúsculas aceita o hostname', async () => {
     const v = new TurnstileVerifier({
+      environment: 'development',
       secretKey: SECRET,
       allowedHostnames: parseAllowedHostnames(` ,, outro.example ,  ${HOST.toUpperCase()} ,`),
       fetch: fakeFetch(() => json(OK)),
@@ -590,5 +619,82 @@ describe('parseAllowedHostnames: entradas inválidas', () => {
 
     expect(parseAllowedHostnames('a.com,b.com')).toEqual(['a.com', 'b.com']);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('TurnstileVerifier: travas de ambiente', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const REAL_SECRET = '0x4AAAAAAAzzqFicticioNaoEReal000000';
+  /** Resposta que a chave secreta de TESTE devolve: hostname example.com, sem action. */
+  const TEST_RESULT = {
+    success: true,
+    hostname: 'example.com',
+    metadata: { result_with_testing_key: true },
+  };
+
+  function build(environment: AppEnvironment, secretKey: string, body: unknown = OK) {
+    const fetchSpy = fakeFetch(() => json(body));
+    const v = new TurnstileVerifier({
+      environment,
+      secretKey,
+      allowedHostnames: [HOST, 'example.com'],
+      fetch: fetchSpy,
+    });
+    return { v, fetchSpy };
+  }
+
+  it.each([...TURNSTILE_TEST_SECRET_KEYS])(
+    'produção com a chave de teste %s: erro de configuração (500), log error, sem rede',
+    async (secret) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { v, fetchSpy } = build('production', secret);
+
+      await expect(v.verify('token', null, ACTION)).rejects.toThrow('test key');
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toEqual({
+        level: 'error',
+        event: 'config.test_credential',
+        component: 'turnstile',
+      });
+      expect(String(error.mock.calls[0]?.[0])).not.toContain(secret);
+    },
+  );
+
+  it.each(['staging', 'development'] as const)(
+    '%s aceita a chave de teste (e a resposta de teste)',
+    async (environment) => {
+      const { v } = build(environment, SECRET, TEST_RESULT);
+
+      expect(await v.verify('token', null, ACTION)).toBe('ok');
+    },
+  );
+
+  it('produção com chave real: resposta com result_with_testing_key é recusada (log error)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { v } = build('production', REAL_SECRET, { ...TEST_RESULT, action: ACTION });
+
+    expect(await v.verify('token', null, ACTION)).toBe('rejected');
+    expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toEqual({
+      level: 'error',
+      event: 'captcha.rejected',
+      error: 'testing_key_result',
+    });
+  });
+
+  it('produção com chave real e resposta normal: ok', async () => {
+    const { v } = build('production', REAL_SECRET);
+
+    expect(await v.verify('token', null, ACTION)).toBe('ok');
+  });
+
+  it('ENVIRONMENT ausente = produção: recusa a chave de teste', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { v } = build(parseEnvironment(undefined), SECRET);
+
+    await expect(v.verify('token', null, ACTION)).rejects.toThrow('test key');
   });
 });

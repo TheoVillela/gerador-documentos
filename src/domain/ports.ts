@@ -139,6 +139,14 @@ export interface CaptchaVerifier {
   verify(token: string, remoteIp: string | null, expectedAction: string): Promise<CaptchaResult>;
 }
 
+/**
+ * Limitador de requisições (freio de custo; quem decide o que fazer com a resposta é a rota).
+ * `true` = dentro do limite. Pode lançar ou demorar: quem chama trata como falha e deixa passar.
+ */
+export interface RateLimiter {
+  limit(key: string): Promise<boolean>;
+}
+
 export interface EmailMessage {
   to: string;
   subject: string;

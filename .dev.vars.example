@@ -4,6 +4,11 @@
 #
 # Cada segredo entra aqui quando a tarefa correspondente chegar:
 #
+# Ambiente: sem esta linha o dev se comporta como PRODUÇÃO (ausente = production) e recusa a
+# chave de teste do Turnstile (500) e o token TEST- do Mercado Pago. Nunca use "development"
+# em staging/produção (lá a var vem do wrangler.jsonc).
+ENVIRONMENT=development
+#
 # Pagamento Pix: Mercado Pago. Use o Access Token de TESTE (Suas integrações →
 # Credenciais de teste); o de produção nunca entra no .dev.vars. Sem ele, o checkout
 # responde 500 (as outras rotas funcionam).
