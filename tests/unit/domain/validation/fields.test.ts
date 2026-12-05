@@ -6,6 +6,7 @@ import {
   cpfField,
   cpfOrCnpjField,
   dateField,
+  inGroup,
   integerField,
   moneyField,
   optional,
@@ -524,6 +525,53 @@ describe('optional', () => {
       maxLength: 5,
       required: false,
     });
+  });
+});
+
+describe('inGroup', () => {
+  const name = textField({ name: 'name', label: 'Nome', maxLength: 10 });
+  const doc = optional(cpfField({ name: 'doc', label: 'CPF' }));
+
+  it('carimba o grupo em cada campo, sem mudar nome, rótulo, obrigatoriedade nem schema', () => {
+    const [a, b] = inGroup('Quem pagou', [name, doc] as const);
+
+    expect(a.meta).toEqual({ ...name.meta, group: 'Quem pagou' });
+    expect(b.meta).toEqual({ ...doc.meta, group: 'Quem pagou' });
+    expect(a.schema).toBe(name.schema);
+    expect(b.schema).toBe(doc.schema);
+    expect(a.name).toBe('name');
+  });
+
+  it('não altera os campos recebidos', () => {
+    inGroup('Quem pagou', [name]);
+    expect(name.meta.group).toBeUndefined();
+  });
+
+  it('o schema do documento é o mesmo com e sem grupo', () => {
+    const plain = schemaFromFields([name, doc]);
+    const grouped = schemaFromFields(inGroup('G', [name, doc] as const));
+    const input = { name: '  Ana  ', doc: '' };
+
+    expect(grouped.parse(input)).toEqual(plain.parse(input));
+    expect(grouped.safeParse({}).error?.issues).toEqual(plain.safeParse({}).error?.issues);
+  });
+
+  it.each(['', '   ', ' Quem pagou', 'Quem pagou '])('rótulo inválido %j lança', (label) => {
+    expect(() => inGroup(label, [name])).toThrow('inGroup');
+  });
+
+  it('grupo sem campos lança', () => {
+    expect(() => inGroup('Vazio', [])).toThrow('no fields');
+  });
+
+  it('grupo dentro de grupo lança (o de fora sobrescreveria o de dentro)', () => {
+    expect(() => inGroup('Fora', inGroup('Dentro', [name]))).toThrow('Dentro');
+  });
+
+  it('a tupla continua tipada campo a campo', () => {
+    expectTypeOf(inGroup('G', [name, doc] as const)).toEqualTypeOf<
+      readonly [typeof name, typeof doc]
+    >();
   });
 });
 

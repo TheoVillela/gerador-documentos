@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import {
   cpfOrCnpjField,
   dateField,
+  inGroup,
   integerField,
   moneyField,
   optional,
@@ -28,79 +29,90 @@ export const MAX_SERVICE_LINES = 20;
 /**
  * Campos do contrato de prestação de serviços, na ordem do formulário.
  * PF ou PJ no mesmo campo (`cpfOrCnpjField`); sem endereço das partes (LGPD: o mínimo).
+ * Os grupos (`inGroup`) são só as seções do formulário; não mudam o PDF.
  */
 export const fields = [
-  textField({ name: 'clientName', label: 'Nome / Razão social do contratante', maxLength: 120 }),
-  cpfOrCnpjField({ name: 'clientDocument', label: 'CPF ou CNPJ do contratante' }),
-  textField({
-    name: 'providerName',
-    label: 'Nome / Razão social de quem presta o serviço',
-    maxLength: 120,
-  }),
-  cpfOrCnpjField({ name: 'providerDocument', label: 'CPF ou CNPJ de quem presta o serviço' }),
-  textareaField({
-    name: 'serviceDescription',
-    label: 'Serviços contratados',
-    help: `Descreva o que será feito, com entregas e prazos, se houver. Até ${MAX_SERVICE_LINES} linhas.`,
-    maxLength: 1000,
-  }),
-  // Até 48 meses: o Código Civil não permite prestação de serviço por mais de 4 anos (art. 598).
-  integerField({ name: 'termMonths', label: 'Prazo do contrato (em meses)', min: 1, max: 48 }),
-  dateField({
-    name: 'startDate',
-    label: 'Início do contrato',
-    min: '2000-01-01',
-    max: '2100-12-31',
-  }),
-  selectField({
-    name: 'paymentSchedule',
-    label: 'Forma de pagamento',
-    options: PAYMENT_SCHEDULES,
-  }),
-  moneyField({
-    name: 'amount',
-    label: 'Valor',
-    help: 'No pagamento mensal, é o valor de cada mês; nas outras formas, é o valor total.',
-  }),
-  // Sem campos condicionais no formulário: cada forma de pagamento usa um destes, e o `check` cobra o certo.
-  optional(
-    integerField({
-      name: 'dueDay',
-      label: 'Dia do vencimento',
-      help: 'Só no pagamento mensal: dia de cada mês em que o valor vence.',
-      min: 1,
-      max: 31,
+  ...inGroup('Contratante (quem paga)', [
+    textField({ name: 'clientName', label: 'Nome / Razão social do contratante', maxLength: 120 }),
+    cpfOrCnpjField({ name: 'clientDocument', label: 'CPF ou CNPJ do contratante' }),
+  ]),
+  ...inGroup('Contratado (quem presta o serviço)', [
+    textField({
+      name: 'providerName',
+      label: 'Nome / Razão social de quem presta o serviço',
+      maxLength: 120,
     }),
-  ),
-  optional(
+    cpfOrCnpjField({ name: 'providerDocument', label: 'CPF ou CNPJ de quem presta o serviço' }),
+  ]),
+  ...inGroup('Serviço e prazo', [
+    textareaField({
+      name: 'serviceDescription',
+      label: 'Serviços contratados',
+      help: `Descreva o que será feito, com entregas e prazos, se houver. Até ${MAX_SERVICE_LINES} linhas.`,
+      maxLength: 1000,
+    }),
+    // Até 48 meses: o Código Civil não permite prestação de serviço por mais de 4 anos (art. 598).
+    integerField({ name: 'termMonths', label: 'Prazo do contrato (em meses)', min: 1, max: 48 }),
     dateField({
-      name: 'dueDate',
-      label: 'Data do vencimento',
-      help: 'Só no pagamento em parcela única.',
+      name: 'startDate',
+      label: 'Início do contrato',
       min: '2000-01-01',
       max: '2100-12-31',
     }),
-  ),
-  optional(
-    textField({
-      name: 'paymentTerms',
-      label: 'Condições de pagamento',
-      help: 'Obrigatório no pagamento por etapa (quanto e quando se paga em cada uma); opcional nas outras formas. Ex.: 50% na assinatura e 50% na entrega, por Pix.',
-      maxLength: 300,
+  ]),
+  ...inGroup('Pagamento', [
+    selectField({
+      name: 'paymentSchedule',
+      label: 'Forma de pagamento',
+      options: PAYMENT_SCHEDULES,
     }),
-  ),
-  textField({
-    name: 'city',
-    label: 'Cidade da assinatura',
-    help: 'Também é o foro do contrato: cidade onde mora uma das partes ou onde o serviço será prestado (CPC, art. 63).',
-    maxLength: 60,
-  }),
-  dateField({
-    name: 'signDate',
-    label: 'Data da assinatura',
-    min: '2000-01-01',
-    max: '2100-12-31',
-  }),
+    moneyField({
+      name: 'amount',
+      label: 'Valor',
+      help: 'No pagamento mensal, é o valor de cada mês; nas outras formas, é o valor total.',
+    }),
+    // Sem campos condicionais no formulário: cada forma de pagamento usa um destes, e o `check` cobra o certo.
+    optional(
+      integerField({
+        name: 'dueDay',
+        label: 'Dia do vencimento',
+        help: 'Só no pagamento mensal: dia de cada mês em que o valor vence.',
+        min: 1,
+        max: 31,
+      }),
+    ),
+    optional(
+      dateField({
+        name: 'dueDate',
+        label: 'Data do vencimento',
+        help: 'Só no pagamento em parcela única.',
+        min: '2000-01-01',
+        max: '2100-12-31',
+      }),
+    ),
+    optional(
+      textField({
+        name: 'paymentTerms',
+        label: 'Condições de pagamento',
+        help: 'Obrigatório no pagamento por etapa (quanto e quando se paga em cada uma); opcional nas outras formas. Ex.: 50% na assinatura e 50% na entrega, por Pix.',
+        maxLength: 300,
+      }),
+    ),
+  ]),
+  ...inGroup('Assinatura', [
+    textField({
+      name: 'city',
+      label: 'Cidade da assinatura',
+      help: 'Também é o foro do contrato: cidade onde mora uma das partes ou onde o serviço será prestado (CPC, art. 63).',
+      maxLength: 60,
+    }),
+    dateField({
+      name: 'signDate',
+      label: 'Data da assinatura',
+      min: '2000-01-01',
+      max: '2100-12-31',
+    }),
+  ]),
 ] as const;
 
 /** Campo que cada forma de pagamento exige: sem ele, o atraso não teria data de referência. */
