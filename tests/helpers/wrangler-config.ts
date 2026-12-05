@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { unstable_readConfig } from 'wrangler';
+import { experimental_readRawConfig, unstable_readConfig } from 'wrangler';
 import type { RateLimitName } from '../../src/api/rate-limit';
 
 const CONFIG = join(import.meta.dirname, '../../wrangler.jsonc');
@@ -12,6 +12,11 @@ const CONFIG = join(import.meta.dirname, '../../wrangler.jsonc');
  */
 export function readWranglerConfig(env?: string) {
   return unstable_readConfig({ config: CONFIG, env }, { hideWarnings: true });
+}
+
+/** Nomes dos ambientes declarados em `env` (o topo, produção, não entra). Mesma ressalva: API experimental. */
+export function wranglerEnvNames(): string[] {
+  return Object.keys(experimental_readRawConfig({ config: CONFIG }).rawConfig.env ?? {});
 }
 
 /** Nome do binding de um limitador (`order_pdf_ip` → `RATE_LIMIT_ORDER_PDF_IP`), como no deps.ts. */

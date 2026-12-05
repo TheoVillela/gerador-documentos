@@ -26,9 +26,9 @@ export class FakeMailer implements Mailer {
   }
 }
 
-/** Token do link do e-mail (o que vem depois de `/pedido#`). */
+/** Token do link do e-mail (o que vem depois de `/pedido/#`). */
 export function tokenFromMessage(message: EmailMessage): string {
-  const match = /\/pedido#([A-Za-z0-9_-]{43})/.exec(message.text);
+  const match = /\/pedido\/#([A-Za-z0-9_-]{43})/.exec(message.text);
   if (!match?.[1]) throw new Error('link do pedido não encontrado no e-mail');
   return match[1];
 }

@@ -9,6 +9,7 @@
  *   (etapa de pagamento). O QR Code do Pix é um `data:` (o `img-src` global já aceita).
  */
 import { Font } from 'astro:assets';
+import { canonicalUrl } from '../components/seo';
 
 interface Props {
   title: string;
@@ -19,6 +20,10 @@ interface Props {
 }
 
 const { title, description, csp = 'none', noindex = false } = Astro.props;
+
+// `Astro.site` só existe com PUBLIC_SITE_URL no build (astro.config.mjs). Sem ela, nada de
+// canônica nem og:url: melhor nenhuma URL que uma errada. Página noindex não tem canônica.
+const canonical = noindex ? undefined : canonicalUrl(Astro.site, Astro.url.pathname);
 
 const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 // `Astro.csp` só existe com `security.csp` ligado (no build); no dev ele não aplica CSP.
@@ -51,6 +56,13 @@ if (policy) {
     <title>{title}</title>
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {canonical && <link rel="canonical" href={canonical} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="DocGen" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {canonical && <meta property="og:url" content={canonical} />}
     <meta name="theme-color" content="#163A31" />
     <Font cssVariable="--font-manrope" preload />
     <Font cssVariable="--font-instrument-serif" />
@@ -80,7 +92,7 @@ if (policy) {
         </a>
         <nav aria-label="Principal" class="site-nav">
           <a href="/#documentos">Documentos</a>
-          <a href="/privacidade">Privacidade</a>
+          <a href="/privacidade/">Privacidade</a>
         </nav>
       </div>
     </header>
@@ -92,11 +104,11 @@ if (policy) {
         <strong>DocGen</strong>
         <span>
           Modelos de documento.{' '}
-          <a href="/termos#aviso-juridico">Não substituem orientação jurídica.</a>
+          <a href="/termos/#aviso-juridico">Não substituem orientação jurídica.</a>
         </span>
         <nav aria-label="Rodapé">
-          <a href="/privacidade">Privacidade</a>
-          <a href="/termos">Termos de uso</a>
+          <a href="/privacidade/">Privacidade</a>
+          <a href="/termos/">Termos de uso</a>
         </nav>
       </div>
     </footer>

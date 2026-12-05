@@ -73,12 +73,18 @@ devem declarar `export const prerender = true` para virar HTML estático.
 
 O ambiente do Wrangler é escolhido **no build**, pela variável `CLOUDFLARE_ENV` (ex.: `staging`), e não no `wrangler deploy`.
 
+Variáveis do **build** (não são segredos; vão no HTML e não entram no `.dev.vars`):
+
+- `PUBLIC_TURNSTILE_SITE_KEY`: site key do Turnstile. Obrigatória (e não pode ser a de teste) com `CLOUDFLARE_ENV` definido.
+- `PUBLIC_SITE_URL`: origem pública do site (ex.: `https://seu-dominio`), a mesma do `SITE_URL` do Worker. Com ela saem a URL canônica, o `og:url` e o sitemap com URLs, e o `robots.txt` libera os buscadores só num build de produção (`CLOUDFLARE_ENV` ausente ou `production`), com `Disallow: /api/`, `Disallow: /pedido/` e `Disallow: /pedido$`. Staging, qualquer outro ambiente ou build sem a variável: `Disallow: /` (bloqueia tudo), sem canônica quando falta a variável. Só https (http só em localhost) e sem caminho; inválida quebra o build.
+
 Para ligar o deploy de staging no GitHub:
 
 1. Em **Settings → Environments**, crie o ambiente `staging`.
 2. Em **Settings → Secrets and variables → Actions**:
    - segredo `CLOUDFLARE_API_TOKEN` (token com permissão "Edit Cloudflare Workers");
    - variável `CLOUDFLARE_ACCOUNT_ID`.
+   - no environment `staging`, as variáveis `PUBLIC_TURNSTILE_SITE_KEY` e `PUBLIC_SITE_URL`.
 
 Enquanto a variável `CLOUDFLARE_ACCOUNT_ID` não existir, o CI só roda lint, tipos, testes e build.
 

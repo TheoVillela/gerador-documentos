@@ -7,11 +7,13 @@ import {
   RESERVED_SLUGS,
 } from '../../../src/components/document-pages';
 import { templates } from '../../../src/templates';
+import { pageContents } from '../../../src/templates/pages';
 import { recibo } from '../../../src/templates/recibo';
+import { page as reciboPage } from '../../../src/templates/recibo/page';
 
 describe('registro → páginas', () => {
   it('todo template registrado tem uma página com o próprio id', () => {
-    const paths = documentPaths(templates.list());
+    const paths = documentPaths(templates.list(), pageContents);
 
     expect(paths.map((p) => p.params.doc).sort()).toEqual(
       templates
@@ -22,7 +24,9 @@ describe('registro → páginas', () => {
   });
 
   it('o recibo é a página /recibo, com "modelo de recibo" no título', () => {
-    const page = documentPaths(templates.list()).find((p) => p.params.doc === 'recibo');
+    const page = documentPaths(templates.list(), pageContents).find(
+      (p) => p.params.doc === 'recibo',
+    );
 
     expect(page?.props.seoTitle.toLowerCase()).toContain('modelo de recibo');
   });
@@ -34,19 +38,23 @@ describe('registro → páginas', () => {
   it('id que colide com outra página derruba o build', () => {
     const pedido = { ...recibo, meta: { ...recibo.meta, id: 'pedido' } };
 
-    expect(() => documentPaths([pedido])).toThrow('pedido');
+    expect(() => documentPaths([pedido], [{ ...reciboPage, templateId: 'pedido' }])).toThrow(
+      'collides',
+    );
   });
 
   it.each(RESERVED_SLUGS)('id reservado "%s" derruba o build', (slug) => {
     const colide = { ...recibo, meta: { ...recibo.meta, id: slug } };
 
-    expect(() => documentPaths([colide])).toThrow(slug);
+    expect(() => documentPaths([colide], [{ ...reciboPage, templateId: slug }])).toThrow(slug);
   });
 
   it('o mesmo id duas vezes derruba o build (duas páginas no mesmo caminho)', () => {
     const outraVersao = { ...recibo, meta: { ...recibo.meta, version: recibo.meta.version + 1 } };
 
-    expect(() => documentPaths([recibo, outraVersao])).toThrow('recibo');
+    expect(() => documentPaths([recibo, outraVersao], [reciboPage])).toThrow(
+      'Duplicate template page: recibo',
+    );
   });
 
   it('toda página fixa de src/pages está na lista de caminhos reservados', () => {
@@ -55,6 +63,56 @@ describe('registro → páginas', () => {
       .map((file) => file.replace(/\.(astro|ts|md)$/, ''));
 
     for (const page of pages) expect(RESERVED_SLUGS).toContain(page);
+  });
+});
+
+describe('registro de templates ↔ registro de páginas', () => {
+  it('cada página leva o texto do próprio documento', () => {
+    for (const { params, props } of documentPaths(templates.list(), pageContents)) {
+      expect(props.content.templateId).toBe(params.doc);
+    }
+  });
+
+  it('documento sem texto de página derruba o build', () => {
+    expect(() => documentPaths([recibo], [])).toThrow('Missing page content for template: recibo');
+  });
+
+  it('texto de página sem documento derruba o build', () => {
+    const orfa = { ...reciboPage, templateId: 'documento-que-nao-existe' };
+
+    expect(() => documentPaths([recibo], [reciboPage, orfa])).toThrow(
+      'Page content without template: documento-que-nao-existe',
+    );
+  });
+
+  it('o mesmo documento com dois textos derruba o build', () => {
+    expect(() => documentPaths([recibo], [reciboPage, reciboPage])).toThrow(
+      'Duplicate page content: recibo',
+    );
+  });
+
+  it.each([
+    ['introdução vazia', { intro: '  ' }],
+    ['"Para que serve" sem parágrafo', { purpose: [] }],
+    ['"Quando usar" sem item', { whenToUse: [] }],
+    ['"O que você vai precisar" com item vazio', { youWillNeed: ['Nome.', ''] }],
+    ['pergunta vazia', { faq: [...reciboPage.faq.slice(1), { question: '', answer: 'Algo.' }] }],
+  ])('%s derruba o build', (_caso, override) => {
+    expect(() => documentPaths([recibo], [{ ...reciboPage, ...override }])).toThrow(
+      'Empty page content: recibo',
+    );
+  });
+
+  it.each([
+    ['menos de 3', 2],
+    ['mais de 5', 6],
+  ])('FAQ com %s perguntas derruba o build', (_caso, count) => {
+    const faq = Array.from({ length: count }, (_, i) => ({
+      question: `Pergunta ${i}?`,
+      answer: 'Resposta.',
+    }));
+
+    expect(() => documentPaths([recibo], [{ ...reciboPage, faq }])).toThrow('3 to 5');
   });
 });
 

@@ -135,7 +135,7 @@ function allLogText(): string {
 /** Nada da pessoa nem do link no log: e-mail, token (da aba e do e-mail), link, formulário. */
 function expectCleanLogs(...secrets: string[]) {
   const text = allLogText();
-  for (const s of [...MARCADORES_PESSOAIS, EMAIL, 'zzq.ficticio', SITE, '/pedido#', ...secrets]) {
+  for (const s of [...MARCADORES_PESSOAIS, EMAIL, 'zzq.ficticio', SITE, '/pedido/#', ...secrets]) {
     expect(text).not.toContain(s);
   }
 }
@@ -446,7 +446,7 @@ describe('Webhook confirmado com o ResendMailer de verdade (fetch falso)', () =>
     expect(headers.get('content-type')).toBe('application/json');
     const body = String(calls[0]?.body);
     expect(body).toMatch(/"to":\["zzq\.ficticio@example\.com"\]/);
-    expect(body).toMatch(/https:\/\/docgen\.example\/pedido#[A-Za-z0-9_-]{43}/);
+    expect(body).toMatch(/https:\/\/docgen\.example\/pedido\/#[A-Za-z0-9_-]{43}/);
     for (const marcador of MARCADORES_PESSOAIS) expect(body).not.toContain(marcador);
     expectCleanLogs(API_KEY);
   });

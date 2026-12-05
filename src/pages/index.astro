@@ -1,6 +1,7 @@
 ---
 /** Home: o que o site faz e a lista de documentos (vinda do registro). */
 import { documentPageProps } from '../components/document-pages';
+import { servedPath } from '../components/seo';
 import Base from '../layouts/Base.astro';
 import { templates } from '../templates';
 
@@ -30,7 +31,7 @@ const documents = templates.list().map(documentPageProps);
       <ul>
         {documents.map((doc) => (
           <li>
-            <a href={`/${doc.id}`}>
+            <a href={servedPath(`/${doc.id}`)}>
               <span class="documents__name">
                 <strong>{doc.name}</strong>
                 <span>{doc.description}</span>
