@@ -21,7 +21,12 @@ export interface LogFields {
   template_id?: string;
   template_version?: number;
   status?: string;
-  /** Código de erro nosso (`captcha_failed`) ou `err.name`. NUNCA `err.message`. */
+  /**
+   * Código de erro nosso (`captcha_failed`) ou `err.name`. NUNCA `err.message`.
+   * No e-mail do link (`email.sent`/`email.failed`/`email.skipped`): o código do
+   * `EmailSendError` (`timeout`, `http_error`...) ou o motivo do pulo (`api_key_missing`,
+   * `already_sent`...). O destinatário, o token e o link nunca entram no log.
+   */
   error?: string;
   component?: string;
   duration_ms?: number;

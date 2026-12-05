@@ -309,6 +309,7 @@ describe('newDraftOrder', () => {
     expect(order).toEqual({
       id: 'ord_teste_0001',
       tokenHash: 'a'.repeat(64),
+      emailTokenHash: null,
       templateId: 'recibo',
       templateVersion: 1,
       formData: { nome: 'Fulana de Teste', cpf: '529.982.247-25' },

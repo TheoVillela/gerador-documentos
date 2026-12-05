@@ -12,8 +12,12 @@ MERCADOPAGO_ACCESS_TOKEN=
 # secreta) da aplicação de TESTE. Sem ela, todo webhook é recusado (401); o resto funciona.
 MERCADOPAGO_WEBHOOK_SECRET=
 #
-# E-mail — tarefa de entrega
-# RESEND_API_KEY=
+# E-mail do link do pedido: Resend (resend.com → API Keys). Sem a chave, o envio é
+# pulado com log warn `email.skipped` (o resto funciona). Com o remetente padrão
+# (onboarding@resend.dev), o Resend só entrega para o e-mail da sua própria conta.
+RESEND_API_KEY=
+# Origem do site no link do e-mail (http só em localhost; fora daqui, https).
+SITE_URL=http://localhost:4321
 #
 # Anti-bot — chave de teste oficial do Turnstile (sempre passa). Em produção, a chave real.
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

@@ -74,6 +74,14 @@ export function deadlineText(expiresAt: Date): string {
   return `O código vale até ${formatClock(expiresAt)}.`;
 }
 
+/**
+ * Mostrado na tela do Pix, antes de pagar: quem digitou o e-mail errado percebe aqui, e não
+ * depois, quando o link não chega.
+ */
+export function pixEmailText(email: string): string {
+  return `O link do documento vai para ${email}.`;
+}
+
 /** De quanto em quanto tempo a tela pergunta se o pagamento caiu. */
 export const POLL_INTERVAL_MS = 5_000;
 /**

@@ -7,6 +7,7 @@ import {
   availableUntilText,
   DELIVERY_POLL_INTERVAL_MS,
   downloadFailure,
+  emailNoticeText,
   MAX_DOWNLOAD_FAILURES,
   SUPPORT_CONTACT,
   SUPPORT_MESSAGE,
@@ -86,6 +87,8 @@ function buildPage() {
     'download-status': new FakeElement(),
     'download-error': new FakeElement(),
     'download-deadline': new FakeElement(),
+    'ready-email-notice': new FakeElement(),
+    'preparing-email-notice': new FakeElement(),
     'preparing-actions': new FakeElement(),
     'preparing-download': new FakeButton(),
     'preparing-download-error': new FakeElement(),
@@ -183,6 +186,8 @@ describe('/pedido: tela "Seu documento está pronto."', () => {
     expect(page.els.ready?.querySelector('h1')?.focused).toBe(true);
     expect(page.els['download-deadline']?.textContent).toBe(availableUntilText(new Date(EXPIRA)));
     expect(page.els['download-deadline']?.textContent).toContain('/01/2027');
+    // Aberto pelo link: a aba não conhece o e-mail e não afirma que mandou nada.
+    expect(page.els['ready-email-notice']?.textContent).toBe(emailNoticeText(null));
   });
 
   it('"Baixar PDF": fetch com Bearer, sem token na URL, e salva por link temporário blob:', async () => {
@@ -472,5 +477,23 @@ describe('/pedido: o token não vaza na entrega', () => {
 
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
     expect(page.anchors.map((a) => a.href).join(' ')).not.toContain(token);
+  });
+});
+
+describe('emailNoticeText', () => {
+  it('com o e-mail desta aba: cita o endereço, o spam e pede para baixar agora', () => {
+    const text = emailNoticeText('zzq.ficticio@example.com');
+
+    expect(text).toContain('Também mandamos este link para zzq.ficticio@example.com.');
+    expect(text).toContain('confira o spam');
+    expect(text).toContain('Baixe o PDF agora');
+  });
+
+  it('sem e-mail conhecido: não cita envio nenhum, só pede para baixar agora', () => {
+    const text = emailNoticeText(null);
+
+    expect(text).not.toContain('mandamos');
+    expect(text).not.toContain('@');
+    expect(text).toContain('Baixe o PDF agora');
   });
 });

@@ -35,6 +35,7 @@ function setup() {
     clock,
     captcha: new FakeCaptcha('ok'),
     templates,
+    email: { enabled: false, reason: 'api_key_missing' },
     healthChecks: {},
   };
   const order: Order = {
@@ -266,6 +267,9 @@ describe('POST /api/webhooks/pix', () => {
       'delivery.started',
       'order.delivered',
       'webhook.already_processed',
+      // Sem RESEND_API_KEY (deps deste arquivo): o e-mail é pulado, com warn. As linhas vêm
+      // agrupadas por espião (log, warn, error), por isso o warn aparece depois.
+      'email.skipped',
     ]);
     // O aviso repetido não gera outro PDF.
     expect(t.files.keys()).toHaveLength(1);

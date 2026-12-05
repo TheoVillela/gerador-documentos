@@ -12,6 +12,7 @@ import {
   deadlineText,
   isPaidStatus,
   parseCheckoutResponse,
+  pixEmailText,
   POLL_INTERVAL_MS,
   shouldKeepPolling,
   type PixView,
@@ -27,9 +28,11 @@ export interface PaymentOptions {
   siteKey: string;
   /** Pedido pago (confirmado pelo webhook, ou já estava pago): segue para a entrega. */
   onPaid: () => void;
+  /** E-mail aceito no checkout (Pix gerado): a entrega o cita no aviso do link. */
+  onEmail: (email: string) => void;
 }
 
-export function initPayment({ el, show, headers, siteKey, onPaid }: PaymentOptions): void {
+export function initPayment({ el, show, headers, siteKey, onPaid, onEmail }: PaymentOptions): void {
   const form = el('checkout-form');
   const emailInput = el('email');
   const submit = el('checkout-submit');
@@ -149,6 +152,10 @@ export function initPayment({ el, show, headers, siteKey, onPaid }: PaymentOptio
     if (response?.ok) {
       const view = parseCheckoutResponse(await response.json().catch(() => null));
       if (view) {
+        // O e-mail que o servidor aceitou (o do campo, já sem espaços): só em memória.
+        const email = emailInput.value;
+        setText(el('pix-email'), pixEmailText(email));
+        onEmail(email);
         showPix(view);
         return;
       }

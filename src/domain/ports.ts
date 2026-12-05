@@ -27,7 +27,11 @@ export interface ExpiredOrderRef {
 
 export interface OrderRepository {
   create(order: Order): Promise<void>;
-  /** Único jeito de uma rota pública achar um pedido. */
+  /**
+   * Único jeito de uma rota pública achar um pedido. Aceita o hash do token da aba
+   * (`tokenHash`) OU o do link do e-mail (`emailTokenHash`), numa consulta só: quem chama
+   * não sabe (nem precisa saber) qual dos dois era, e o "não achou" é o mesmo.
+   */
   findByTokenHash(tokenHash: string): Promise<Order | null>;
   /** Só para uso interno (webhook, cron). Rotas públicas usam `findByTokenHash`. */
   findById(id: string): Promise<Order | null>;
@@ -39,6 +43,12 @@ export interface OrderRepository {
    * checkout atrasado nunca devolve um e-mail a um pedido que a limpeza LGPD já apagou.
    */
   saveCheckoutEmail(id: string, email: string): Promise<boolean>;
+  /**
+   * Grava o hash do token do link do e-mail, só se ainda for nulo e o pedido estiver pago
+   * (`paid`/`delivered`). `false` se não gravou: outro envio já gravou (um e-mail só por
+   * pedido, mesmo com dois gatilhos ao mesmo tempo) ou o pedido mudou (ex.: limpeza LGPD).
+   */
+  setEmailTokenHash(id: string, emailTokenHash: string): Promise<boolean>;
   /** `paid → delivered`, gravando a chave do PDF final. `false` se não estava `paid`. */
   markDelivered(id: string, pdfKey: string): Promise<boolean>;
   /**
@@ -50,7 +60,7 @@ export interface OrderRepository {
    */
   listExpired(now: Date, limit: number, afterId?: string): Promise<ExpiredOrderRef[]>;
   /**
-   * Apaga `formData`, `email` e `pdfKey` e marca `expired` (LGPD).
+   * Apaga `formData`, `email`, `pdfKey` e `emailTokenHash` e marca `expired` (LGPD).
    * Ordem no cron: primeiro `FileStorage.delete(pdfKey)`, e só depois do sucesso
    * este método. Na ordem inversa, uma falha deixaria um PDF órfão no storage.
    * Compare-and-set em `status` e `pdfKey` (os valores lidos no `listExpired`): devolve
@@ -135,8 +145,14 @@ export interface EmailMessage {
   /** Só o link do pedido; nenhum dado do documento no corpo do e-mail. */
   html: string;
   text: string;
+  /**
+   * Chave para o provedor não mandar a mesma mensagem duas vezes se a requisição for
+   * repetida (ex.: `order-link/<orderId>`). Sem dado pessoal.
+   */
+  idempotencyKey?: string;
 }
 
 export interface Mailer {
+  /** Resolve quando o provedor aceitou a mensagem; rejeita em qualquer falha. */
   send(message: EmailMessage): Promise<void>;
 }

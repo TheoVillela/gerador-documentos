@@ -26,6 +26,9 @@ const DAY_MS = 24 * HOUR_MS;
 /** Status em que ninguém pagou ainda: valem as 48 h, não os 30 dias. */
 export const UNPAID_STATUSES: readonly OrderStatus[] = ['draft', 'awaiting_payment'];
 
+/** Status com o pagamento já confirmado (com ou sem o PDF entregue). */
+export const PAID_STATUSES: readonly OrderStatus[] = ['paid', 'delivered'];
+
 /**
  * Transições permitidas. Tudo que não está aqui é rejeitado.
  * `expired` é terminal: depois da limpeza de 30 dias o pedido não volta.
@@ -48,6 +51,12 @@ export interface Order {
   id: string;
   /** SHA-256 (hex) do token do link. O token puro nunca é guardado. */
   tokenHash: string;
+  /**
+   * SHA-256 (hex) do segundo token, o do link mandado por e-mail depois do pagamento
+   * (`sendOrderLink`). `null` até o e-mail sair e depois da limpeza LGPD. Abre o mesmo
+   * pedido que o token da aba, com o mesmo prazo.
+   */
+  emailTokenHash: string | null;
   templateId: string;
   templateVersion: number;
   /** Dados pessoais: `null` depois da limpeza. */
@@ -140,6 +149,7 @@ export function newDraftOrder(input: NewDraftOrderInput): Order {
   return {
     id: input.id,
     tokenHash: input.tokenHash,
+    emailTokenHash: null,
     templateId: input.templateId,
     templateVersion: input.templateVersion,
     formData: input.formData,

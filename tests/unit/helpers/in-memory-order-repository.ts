@@ -1,4 +1,4 @@
-import { isExpired, UNPAID_STATUSES, type Order } from '../../../src/domain/orders';
+import { isExpired, PAID_STATUSES, UNPAID_STATUSES, type Order } from '../../../src/domain/orders';
 import type { ExpiredOrderRef, OrderRepository } from '../../../src/domain/ports';
 
 /**
@@ -27,7 +27,9 @@ export class InMemoryOrderRepository implements OrderRepository {
   async findByTokenHash(tokenHash: string): Promise<Order | null> {
     this.findByTokenHashCalls++;
     for (const row of this.rows.values()) {
-      if (row.tokenHash === tokenHash) return structuredClone(row);
+      if (row.tokenHash === tokenHash || row.emailTokenHash === tokenHash) {
+        return structuredClone(row);
+      }
     }
     return null;
   }
@@ -45,6 +47,22 @@ export class InMemoryOrderRepository implements OrderRepository {
     const row = this.rows.get(id);
     if (!row || !UNPAID_STATUSES.includes(row.status)) return false;
     this.rows.set(id, { ...row, email });
+    return true;
+  }
+
+  /** Quando definido, `setEmailTokenHash` rejeita com este erro (simula falha do banco). */
+  failOnSetEmailTokenHash: Error | null = null;
+
+  async setEmailTokenHash(id: string, emailTokenHash: string): Promise<boolean> {
+    if (this.failOnSetEmailTokenHash) throw this.failOnSetEmailTokenHash;
+    const row = this.rows.get(id);
+    if (!row || row.emailTokenHash !== null || !PAID_STATUSES.includes(row.status)) return false;
+    for (const other of this.rows.values()) {
+      if (other.emailTokenHash === emailTokenHash) {
+        throw new Error('UNIQUE constraint failed: orders.email_token_hash');
+      }
+    }
+    this.rows.set(id, { ...row, emailTokenHash });
     return true;
   }
 
@@ -80,6 +98,7 @@ export class InMemoryOrderRepository implements OrderRepository {
       formData: null,
       email: null,
       pdfKey: null,
+      emailTokenHash: null,
       status: 'expired',
     });
     return true;

@@ -17,6 +17,7 @@ import {
 } from '../domain/use-cases/handle-payment-webhook';
 import type { AppEnv } from './app-env';
 import { deliverAndLog, runAfterResponse } from './delivery';
+import { sendOrderLinkAndLog } from './order-link-email';
 import { log } from '../infra/log';
 
 /** Um aviso do Mercado Pago tem poucas centenas de bytes. */
@@ -80,8 +81,18 @@ webhooksRoutes.post(
     const result = await handlePaymentWebhook(providerRef, deps);
     logOutcome(result, providerRef);
     if (result.outcome === 'confirmed') {
-      // PDF depois da resposta: a entrega nunca muda o status HTTP do webhook (ver delivery.ts).
-      await runAfterResponse(c, deliverAndLog(result.orderId, deps));
+      // E-mail e PDF depois da resposta: nenhum dos dois muda o status HTTP do webhook (ver
+      // order-link-email.ts e delivery.ts). O e-mail vem PRIMEIRO: custa quase nada de CPU e
+      // o link já funciona sem o PDF (o /pedido mostra "Preparando" e o download gera se
+      // faltar). Se a geração do PDF estourar a CPU e matar a invocação, o e-mail já saiu.
+      const { orderId } = result;
+      await runAfterResponse(
+        c,
+        (async () => {
+          await sendOrderLinkAndLog(orderId, deps);
+          await deliverAndLog(orderId, deps);
+        })(),
+      );
     }
     return RETRY_OUTCOMES.has(result.outcome)
       ? c.json({ error: result.outcome }, 503)

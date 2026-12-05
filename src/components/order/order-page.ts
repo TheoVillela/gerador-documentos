@@ -58,6 +58,7 @@ export function initOrderPage(root: HTMLElement): void {
     siteKey: root.dataset.turnstileSiteKey ?? '',
     // Confirmado pelo webhook: a entrega confere se o PDF já está pronto.
     onPaid: () => delivery.open({ status: 'paid', expiresAt: null }),
+    onEmail: (email) => delivery.setEmail(email),
   });
 
   const load = async () => {
