@@ -125,7 +125,10 @@ function installBrowser(routes: Record<string, Route>) {
   const doc = { hidden: false, listeners: [] as (() => void)[] };
   const anchors: FakeAnchor[] = [];
   const appended: unknown[] = [];
-  vi.stubGlobal('window', { location: { hash: `#${token}`, pathname: '/pedido' } });
+  vi.stubGlobal('window', {
+    location: { hash: `#${token}`, pathname: '/pedido' },
+    addEventListener: () => {},
+  });
   vi.stubGlobal('history', { replaceState: vi.fn() });
   vi.stubGlobal('fetch', fetchFake);
   vi.stubGlobal('document', {

@@ -45,6 +45,7 @@ import {
   CREATED_AT,
   LONGEST_AMOUNT,
 } from '../helpers/template-pdf';
+import { PDF_TEST_TIMEOUT_MS } from '../helpers/timeouts';
 
 /** Mesmos campos, sem `group` (o tipo da tupla não muda: só sai um metadado de tela). */
 function withoutGroups<const F extends readonly Field[]>(fields: F): F {
@@ -296,7 +297,7 @@ function registered(id: string): DocumentTemplate {
   return template;
 }
 
-describe.each(cases)('$id: grupos são só apresentação', (c) => {
+describe.each(cases)('$id: grupos são só apresentação', { timeout: PDF_TEST_TIMEOUT_MS }, (c) => {
   const grouped = registered(c.id);
   const known = new Set(grouped.fields.map((f) => f.name));
 

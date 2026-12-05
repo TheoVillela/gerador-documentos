@@ -30,6 +30,7 @@ import {
   textProblems,
   watermarks,
 } from '../helpers/template-pdf';
+import { PDF_TEST_TIMEOUT_MS } from '../helpers/timeouts';
 
 /** O campo de vencimento que cada forma de pagamento exige (o `check` cobra). */
 const DUE_BY_SCHEDULE: Record<string, Record<string, unknown>> = {
@@ -329,7 +330,7 @@ describe('prestação de serviços: texto', () => {
   });
 });
 
-describe('prestação de serviços: PDF', () => {
+describe('prestação de serviços: PDF', { timeout: PDF_TEST_TIMEOUT_MS }, () => {
   it('PDF final contém todo o texto e as assinaturas, sem marca d’água nem caixa', async () => {
     const { doc, pages } = await readPdf(await generate(validInput(), false));
     const text = contentText(pages);
@@ -365,41 +366,49 @@ describe('prestação de serviços: PDF', () => {
   });
 });
 
-describe('prestação de serviços: prévia esconde as cláusulas padrão e as assinaturas', () => {
-  const HIDDEN = [
-    'autonomia',
-    'sigilo',
-    'comarca',
-    'TESTEMUNHA',
-    'R$ 9.876,54',
-    'Zzqcondicao',
-    'dia 17',
-  ];
-  const input = validInput({ amount: 987_654, paymentTerms: 'Zzqcondicao combinada', dueDay: 17 });
-
-  it('nenhum marcador está em lugar nenhum do arquivo da prévia', async () => {
-    expect(await markersFoundIn(await generate(input, true), HIDDEN)).toEqual([]);
-  });
-
-  it('controle: no PDF final, os mesmos marcadores são encontrados', async () => {
-    expect(await markersFoundIn(await generate(input, false), HIDDEN)).toEqual(HIDDEN);
-  });
-
-  it('a prévia é idêntica byte a byte para quaisquer valores das cláusulas bloqueadas', async () => {
-    const variants = [
-      {},
-      { amount: 1, paymentSchedule: 'unico', paymentTerms: '', dueDate: '2100-12-31' },
-      { dueDay: 31 },
-      { termMonths: 48, startDate: '2031-03-31', paymentSchedule: 'etapas' },
-      { amount: LONGEST_AMOUNT, paymentTerms: 'W'.repeat(300) },
+describe(
+  'prestação de serviços: prévia esconde as cláusulas padrão e as assinaturas',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    const HIDDEN = [
+      'autonomia',
+      'sigilo',
+      'comarca',
+      'TESTEMUNHA',
+      'R$ 9.876,54',
+      'Zzqcondicao',
+      'dia 17',
     ];
-    const hashes = new Set<string>();
-    for (const v of variants) hashes.add(sha256(await generate(validInput(v), true)));
-    expect(hashes.size).toBe(1);
-  });
-});
+    const input = validInput({
+      amount: 987_654,
+      paymentTerms: 'Zzqcondicao combinada',
+      dueDay: 17,
+    });
 
-describe('prestação de serviços: pior entrada', () => {
+    it('nenhum marcador está em lugar nenhum do arquivo da prévia', async () => {
+      expect(await markersFoundIn(await generate(input, true), HIDDEN)).toEqual([]);
+    });
+
+    it('controle: no PDF final, os mesmos marcadores são encontrados', async () => {
+      expect(await markersFoundIn(await generate(input, false), HIDDEN)).toEqual(HIDDEN);
+    });
+
+    it('a prévia é idêntica byte a byte para quaisquer valores das cláusulas bloqueadas', async () => {
+      const variants = [
+        {},
+        { amount: 1, paymentSchedule: 'unico', paymentTerms: '', dueDate: '2100-12-31' },
+        { dueDay: 31 },
+        { termMonths: 48, startDate: '2031-03-31', paymentSchedule: 'etapas' },
+        { amount: LONGEST_AMOUNT, paymentTerms: 'W'.repeat(300) },
+      ];
+      const hashes = new Set<string>();
+      for (const v of variants) hashes.add(sha256(await generate(validInput(v), true)));
+      expect(hashes.size).toBe(1);
+    });
+  },
+);
+
+describe('prestação de serviços: pior entrada', { timeout: PDF_TEST_TIMEOUT_MS }, () => {
   /** Descrição no limite de linhas e de caracteres. */
   const description = (fill: (n: number) => string) =>
     Array.from({ length: MAX_SERVICE_LINES }, () => fill(48)).join('\n');
@@ -439,13 +448,17 @@ describe('prestação de serviços: pior entrada', () => {
   });
 });
 
-describe('prestação de serviços v1: PDF final congelado (caracterização)', () => {
-  /* Se este snapshot quebrar, o texto ou o layout da v1 mudou: suba `meta.version`. */
-  it('texto, posição e fonte de cada linha do contrato de referência', async () => {
-    const { pages } = await readPdf(await generate(validInput(), false));
-    expect(layoutSnapshot(pages)).toMatchSnapshot();
-  });
-});
+describe(
+  'prestação de serviços v1: PDF final congelado (caracterização)',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    /* Se este snapshot quebrar, o texto ou o layout da v1 mudou: suba `meta.version`. */
+    it('texto, posição e fonte de cada linha do contrato de referência', async () => {
+      const { pages } = await readPdf(await generate(validInput(), false));
+      expect(layoutSnapshot(pages)).toMatchSnapshot();
+    });
+  },
+);
 
 describe('prestação de serviços: registro', () => {
   it('versão 1, R$ 9,90, nome', () => {
@@ -460,151 +473,159 @@ describe('prestação de serviços: registro', () => {
   });
 });
 
-describe('prestação de serviços: todas as combinações de opções', () => {
-  /*
-   * Teste de propriedade: forma de pagamento com o seu vencimento × condições de
-   * pagamento (ausente ou digitada com cada final possível) × prazo no singular e
-   * no plural. Por etapa sem condições não existe (o `check` recusa).
-   */
-  const PAYMENT_TERMS = [
-    '',
-    'por Pix',
-    'por Pix.',
-    'por Pix,',
-    'por Pix;',
-    'por Pix:',
-    'por Pix (à vista)',
-    'por Pix (à vista).',
-    'por "Pix"',
-    'por “Pix”.',
-    'por Pix!',
-    '50% na assinatura e 50% na entrega...',
-  ];
-  const DUE_OPTIONS: { paymentSchedule: string; dueDay?: number; dueDate?: string }[] = [
-    ...[1, 28, 29, 31].map((dueDay) => ({ paymentSchedule: 'mensal', dueDay })),
-    ...['2027-01-01', '2027-12-31'].map((dueDate) => ({ paymentSchedule: 'unico', dueDate })),
-    { paymentSchedule: 'etapas' },
-  ];
-  const ALL = combinations({ due: DUE_OPTIONS, paymentTerms: PAYMENT_TERMS, termMonths: [1, 48] })
-    .filter((c) => !(c.due.paymentSchedule === 'etapas' && c.paymentTerms === ''))
-    .map(({ due, ...rest }) => ({ ...due, ...rest }));
+describe(
+  'prestação de serviços: todas as combinações de opções',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    /*
+     * Teste de propriedade: forma de pagamento com o seu vencimento × condições de
+     * pagamento (ausente ou digitada com cada final possível) × prazo no singular e
+     * no plural. Por etapa sem condições não existe (o `check` recusa).
+     */
+    const PAYMENT_TERMS = [
+      '',
+      'por Pix',
+      'por Pix.',
+      'por Pix,',
+      'por Pix;',
+      'por Pix:',
+      'por Pix (à vista)',
+      'por Pix (à vista).',
+      'por "Pix"',
+      'por “Pix”.',
+      'por Pix!',
+      '50% na assinatura e 50% na entrega...',
+    ];
+    const DUE_OPTIONS: { paymentSchedule: string; dueDay?: number; dueDate?: string }[] = [
+      ...[1, 28, 29, 31].map((dueDay) => ({ paymentSchedule: 'mensal', dueDay })),
+      ...['2027-01-01', '2027-12-31'].map((dueDate) => ({ paymentSchedule: 'unico', dueDate })),
+      { paymentSchedule: 'etapas' },
+    ];
+    const ALL = combinations({ due: DUE_OPTIONS, paymentTerms: PAYMENT_TERMS, termMonths: [1, 48] })
+      .filter((c) => !(c.due.paymentSchedule === 'etapas' && c.paymentTerms === ''))
+      .map(({ due, ...rest }) => ({ ...due, ...rest }));
 
-  const fullText = (overrides: Record<string, unknown>) => {
-    const t = prestacaoDeServicosText(parsed(overrides));
-    return [
-      t.title,
-      ...t.parties.map((p) => p.qualification),
-      t.intro,
-      ...t.clauses.flatMap((c) => c.paragraphs),
-      t.closing,
-      t.place,
-    ].join('\n');
-  };
+    const fullText = (overrides: Record<string, unknown>) => {
+      const t = prestacaoDeServicosText(parsed(overrides));
+      return [
+        t.title,
+        ...t.parties.map((p) => p.qualification),
+        t.intro,
+        ...t.clauses.flatMap((c) => c.paragraphs),
+        t.closing,
+        t.place,
+      ].join('\n');
+    };
 
-  it('o texto de toda combinação é bem formado (sem undefined, espaço ou pontuação dupla, parênteses vazios)', () => {
-    const failures = ALL.flatMap((combo) =>
-      textProblems(fullText(combo)).map((p) => `${JSON.stringify(combo)}: ${p}`),
+    it('o texto de toda combinação é bem formado (sem undefined, espaço ou pontuação dupla, parênteses vazios)', () => {
+      const failures = ALL.flatMap((combo) =>
+        textProblems(fullText(combo)).map((p) => `${JSON.stringify(combo)}: ${p}`),
+      );
+      expect(failures).toEqual([]);
+    });
+
+    it.each(PAYMENT_TERMS.filter((t) => t !== ''))(
+      'condições de pagamento %j terminam em uma única pontuação final',
+      (paymentTerms) => {
+        const paragraph = prestacaoDeServicosText(parsed({ paymentTerms }))
+          .clauses.flatMap((c) => c.paragraphs)
+          .find((p) => p.startsWith('Condições de pagamento:'));
+        expect(paragraph).toMatch(/[^.,;:][.!?]["”)]?$|[^.]\.\.\.$/);
+      },
     );
-    expect(failures).toEqual([]);
-  });
 
-  it.each(PAYMENT_TERMS.filter((t) => t !== ''))(
-    'condições de pagamento %j terminam em uma única pontuação final',
-    (paymentTerms) => {
-      const paragraph = prestacaoDeServicosText(parsed({ paymentTerms }))
-        .clauses.flatMap((c) => c.paragraphs)
-        .find((p) => p.startsWith('Condições de pagamento:'));
-      expect(paragraph).toMatch(/[^.,;:][.!?]["”)]?$|[^.]\.\.\.$/);
-    },
-  );
-
-  it('toda combinação tem 8 cláusulas e o pagamento tem data de referência para o atraso', () => {
-    for (const combo of ALL) {
-      const t = prestacaoDeServicosText(parsed(combo));
-      const label = JSON.stringify(combo);
-      expect(t.clauses).toHaveLength(8);
-      const payment = t.clauses[2]?.paragraphs.join(' ') ?? '';
-      expect(payment.includes('Condições de pagamento'), label).toBe(combo.paymentTerms !== '');
-      if (combo.paymentSchedule === 'mensal') {
-        expect(payment, label).toContain(`até o dia ${combo.dueDay} de cada mês`);
-        expect(payment.includes('último dia do mês'), label).toBe((combo.dueDay ?? 0) > 28);
-      }
-      if (combo.paymentSchedule === 'unico')
-        expect(payment, label).toMatch(/parcela única, até \d/);
-      expect(payment, label).toContain('O atraso no pagamento');
-    }
-  });
-
-  it('a combinação inválida (por etapa sem condições) é recusada', () => {
-    expect(issuesOf(validInput({ paymentSchedule: 'etapas', paymentTerms: '' }))[0]?.path).toEqual([
-      'paymentTerms',
-    ]);
-  });
-
-  it.each(PAYMENT_SCHEDULES.map((s) => s.value))(
-    'PDF final de cada combinação com pagamento %s: completo, bem formado e dentro do teto de páginas',
-    async (paymentSchedule) => {
-      for (const combo of ALL.filter((c) => c.paymentSchedule === paymentSchedule)) {
-        const { pages } = await readPdf(await generate(validInput(combo), false));
-        const text = readableText(pages);
+    it('toda combinação tem 8 cláusulas e o pagamento tem data de referência para o atraso', () => {
+      for (const combo of ALL) {
+        const t = prestacaoDeServicosText(parsed(combo));
         const label = JSON.stringify(combo);
-        expect(pages.length, label).toBeLessThanOrEqual(MAX_PAGES);
-        expect(textProblems(text), label).toEqual([]);
-        expect(text, label).toContain('CLÁUSULA 8ª – DO FORO');
-        expect(text, label).toContain('TESTEMUNHA 2');
+        expect(t.clauses).toHaveLength(8);
+        const payment = t.clauses[2]?.paragraphs.join(' ') ?? '';
+        expect(payment.includes('Condições de pagamento'), label).toBe(combo.paymentTerms !== '');
+        if (combo.paymentSchedule === 'mensal') {
+          expect(payment, label).toContain(`até o dia ${combo.dueDay} de cada mês`);
+          expect(payment.includes('último dia do mês'), label).toBe((combo.dueDay ?? 0) > 28);
+        }
+        if (combo.paymentSchedule === 'unico')
+          expect(payment, label).toMatch(/parcela única, até \d/);
+        expect(payment, label).toContain('O atraso no pagamento');
       }
-    },
-  );
+    });
 
-  it('a prévia de qualquer combinação é idêntica byte a byte', async () => {
-    const hashes = new Set<string>();
-    for (const combo of ALL) hashes.add(sha256(await generate(validInput(combo), true)));
-    expect(hashes.size).toBe(1);
-  });
-});
+    it('a combinação inválida (por etapa sem condições) é recusada', () => {
+      expect(
+        issuesOf(validInput({ paymentSchedule: 'etapas', paymentTerms: '' }))[0]?.path,
+      ).toEqual(['paymentTerms']);
+    });
 
-describe('prestação de serviços: descrição do serviço com quebras de linha e pontuação', () => {
-  it.each([
-    ['linhas em branco entre parágrafos', 'Etapa 1: projeto.\n\nEtapa 2: execução.'],
-    ['termina em ponto', 'Pintura da sala.'],
-    ['termina em parêntese', 'Pintura da sala (duas demãos)'],
-    ['termina em aspas', 'Pintura na cor “Gelo”'],
-    ['lista com hífen', '- pintura\n- limpeza\n- entrega das chaves'],
-    ['quebra de linha do Windows', 'Linha 1\r\nLinha 2\r\nLinha 3'],
-  ])('%s: sai no PDF final, linha a linha, sem texto quebrado', async (_, serviceDescription) => {
-    const { pages } = await readPdf(await generate(validInput({ serviceDescription }), false));
-    const text = readableText(pages);
-    for (const line of serviceDescription.split(/\r?\n/).filter((l) => l.trim() !== '')) {
-      expect(text).toContain(line);
-    }
-    expect(textProblems(text)).toEqual([]);
-  });
-
-  it('quebra de linha do Windows (\\r\\n) é normalizada para \\n', () => {
-    expect(parsed({ serviceDescription: 'Linha 1\r\nLinha 2' }).serviceDescription).toBe(
-      'Linha 1\nLinha 2',
+    it.each(PAYMENT_SCHEDULES.map((s) => s.value))(
+      'PDF final de cada combinação com pagamento %s: completo, bem formado e dentro do teto de páginas',
+      async (paymentSchedule) => {
+        for (const combo of ALL.filter((c) => c.paymentSchedule === paymentSchedule)) {
+          const { pages } = await readPdf(await generate(validInput(combo), false));
+          const text = readableText(pages);
+          const label = JSON.stringify(combo);
+          expect(pages.length, label).toBeLessThanOrEqual(MAX_PAGES);
+          expect(textProblems(text), label).toEqual([]);
+          expect(text, label).toContain('CLÁUSULA 8ª – DO FORO');
+          expect(text, label).toContain('TESTEMUNHA 2');
+        }
+      },
     );
-  });
 
-  it.each(['clientName', 'providerName', 'paymentTerms'])(
-    'recusa quebra de linha em campo de uma linha (%s)',
-    (field) => {
-      expect(issuesOf(validInput({ [field]: 'Linha 1\nLinha 2' }))[0]).toMatchObject({
-        path: [field],
-        message: 'Este campo não aceita quebra de linha.',
-      });
-    },
-  );
+    it('a prévia de qualquer combinação é idêntica byte a byte', async () => {
+      const hashes = new Set<string>();
+      for (const combo of ALL) hashes.add(sha256(await generate(validInput(combo), true)));
+      expect(hashes.size).toBe(1);
+    });
+  },
+);
 
-  it.each(['Belo Horizonte.', 'Belo Horizonte,', 'Belo Horizonte;', 'Belo Horizonte!', 'BH?'])(
-    'cidade terminada em %j não duplica a pontuação no foro nem no local/data',
-    (city) => {
-      const t = prestacaoDeServicosText(parsed({ city }));
-      expect(textProblems(t.place)).toEqual([]);
-      expect(textProblems(t.clauses.at(-1)?.paragraphs.join(' ') ?? '')).toEqual([]);
-    },
-  );
-});
+describe(
+  'prestação de serviços: descrição do serviço com quebras de linha e pontuação',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    it.each([
+      ['linhas em branco entre parágrafos', 'Etapa 1: projeto.\n\nEtapa 2: execução.'],
+      ['termina em ponto', 'Pintura da sala.'],
+      ['termina em parêntese', 'Pintura da sala (duas demãos)'],
+      ['termina em aspas', 'Pintura na cor “Gelo”'],
+      ['lista com hífen', '- pintura\n- limpeza\n- entrega das chaves'],
+      ['quebra de linha do Windows', 'Linha 1\r\nLinha 2\r\nLinha 3'],
+    ])('%s: sai no PDF final, linha a linha, sem texto quebrado', async (_, serviceDescription) => {
+      const { pages } = await readPdf(await generate(validInput({ serviceDescription }), false));
+      const text = readableText(pages);
+      for (const line of serviceDescription.split(/\r?\n/).filter((l) => l.trim() !== '')) {
+        expect(text).toContain(line);
+      }
+      expect(textProblems(text)).toEqual([]);
+    });
+
+    it('quebra de linha do Windows (\\r\\n) é normalizada para \\n', () => {
+      expect(parsed({ serviceDescription: 'Linha 1\r\nLinha 2' }).serviceDescription).toBe(
+        'Linha 1\nLinha 2',
+      );
+    });
+
+    it.each(['clientName', 'providerName', 'paymentTerms'])(
+      'recusa quebra de linha em campo de uma linha (%s)',
+      (field) => {
+        expect(issuesOf(validInput({ [field]: 'Linha 1\nLinha 2' }))[0]).toMatchObject({
+          path: [field],
+          message: 'Este campo não aceita quebra de linha.',
+        });
+      },
+    );
+
+    it.each(['Belo Horizonte.', 'Belo Horizonte,', 'Belo Horizonte;', 'Belo Horizonte!', 'BH?'])(
+      'cidade terminada em %j não duplica a pontuação no foro nem no local/data',
+      (city) => {
+        const t = prestacaoDeServicosText(parsed({ city }));
+        expect(textProblems(t.place)).toEqual([]);
+        expect(textProblems(t.clauses.at(-1)?.paragraphs.join(' ') ?? '')).toEqual([]);
+      },
+    );
+  },
+);
 
 describe('prestação de serviços: nomes terminados em pontuação', () => {
   it.each(['Fulano de Tal,', 'Fulano de Tal ;', 'Fulano de Tal:', 'Exemplo Serviços Ltda.'])(
@@ -644,56 +665,64 @@ describe('prestação de serviços: CPF e CNPJ em cada parte', () => {
   });
 });
 
-describe('prestação de serviços: prévia esconde os valores das cláusulas bloqueadas', () => {
-  /*
-   * O objeto (descrição do serviço) é a 1ª cláusula e fica VISÍVEL na prévia, por
-   * desenho: a pessoa confere o que digitou. O que é bloqueado: valor por extenso,
-   * prazo, início, forma e condições de pagamento e o foro.
-   */
-  const input = validInput({
-    amount: 987_654,
-    termMonths: 47,
-    startDate: '2031-06-02',
-    paymentSchedule: 'etapas',
-    paymentTerms: 'Zzqcondicao combinada',
-    city: 'Zzqcidade',
-  });
-  const HIDDEN = ['setenta', 'centavos', 'junho', '47 meses', 'etapa', 'Zzqcondicao', 'comarca'];
+describe(
+  'prestação de serviços: prévia esconde os valores das cláusulas bloqueadas',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    /*
+     * O objeto (descrição do serviço) é a 1ª cláusula e fica VISÍVEL na prévia, por
+     * desenho: a pessoa confere o que digitou. O que é bloqueado: valor por extenso,
+     * prazo, início, forma e condições de pagamento e o foro.
+     */
+    const input = validInput({
+      amount: 987_654,
+      termMonths: 47,
+      startDate: '2031-06-02',
+      paymentSchedule: 'etapas',
+      paymentTerms: 'Zzqcondicao combinada',
+      city: 'Zzqcidade',
+    });
+    const HIDDEN = ['setenta', 'centavos', 'junho', '47 meses', 'etapa', 'Zzqcondicao', 'comarca'];
 
-  it('nenhum desses valores está em lugar nenhum do arquivo da prévia', async () => {
-    expect(await markersFoundIn(await generate(input, true), HIDDEN)).toEqual([]);
-  });
+    it('nenhum desses valores está em lugar nenhum do arquivo da prévia', async () => {
+      expect(await markersFoundIn(await generate(input, true), HIDDEN)).toEqual([]);
+    });
 
-  it('controle: no PDF final, os mesmos valores são encontrados', async () => {
-    expect(await markersFoundIn(await generate(input, false), HIDDEN)).toEqual(HIDDEN);
-  });
+    it('controle: no PDF final, os mesmos valores são encontrados', async () => {
+      expect(await markersFoundIn(await generate(input, false), HIDDEN)).toEqual(HIDDEN);
+    });
 
-  it('a descrição do serviço (1ª cláusula) aparece na prévia', async () => {
-    const { pages } = await readPdf(await generate(input, true));
-    expect(allText(pages)).toContain('Troca de disjuntores e revisão do quadro de distribuição.');
-  });
-});
+    it('a descrição do serviço (1ª cláusula) aparece na prévia', async () => {
+      const { pages } = await readPdf(await generate(input, true));
+      expect(allText(pages)).toContain('Troca de disjuntores e revisão do quadro de distribuição.');
+    });
+  },
+);
 
-describe('prestação de serviços: generate valida a entrada', () => {
-  it('recusa chave extra também no generate (não só no schema)', async () => {
-    await expect(generate(validInput({ rentAmount: 100 }), false)).rejects.toThrow(ZodError);
-  });
+describe(
+  'prestação de serviços: generate valida a entrada',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    it('recusa chave extra também no generate (não só no schema)', async () => {
+      await expect(generate(validInput({ rentAmount: 100 }), false)).rejects.toThrow(ZodError);
+    });
 
-  it('recusa a entrada de outro documento (declaração de residência)', async () => {
-    const other = {
-      declarantName: 'Fulano de Tal Exemplo',
-      declarantCpf: CPF_A,
-      address: 'Rua das Flores, 123',
-      cep: '01310-100',
-      city: 'São Paulo',
-      date: '2026-12-03',
-    };
-    await expect(generate(other, false)).rejects.toThrow(ZodError);
-  });
+    it('recusa a entrada de outro documento (declaração de residência)', async () => {
+      const other = {
+        declarantName: 'Fulano de Tal Exemplo',
+        declarantCpf: CPF_A,
+        address: 'Rua das Flores, 123',
+        cep: '01310-100',
+        city: 'São Paulo',
+        date: '2026-12-03',
+      };
+      await expect(generate(other, false)).rejects.toThrow(ZodError);
+    });
 
-  it(`recusa descrição com ${MAX_SERVICE_LINES + 1} linhas também no generate`, async () => {
-    await expect(
-      generate(validInput({ serviceDescription: lines(MAX_SERVICE_LINES + 1) }), false),
-    ).rejects.toThrow(ZodError);
-  });
-});
+    it(`recusa descrição com ${MAX_SERVICE_LINES + 1} linhas também no generate`, async () => {
+      await expect(
+        generate(validInput({ serviceDescription: lines(MAX_SERVICE_LINES + 1) }), false),
+      ).rejects.toThrow(ZodError);
+    });
+  },
+);

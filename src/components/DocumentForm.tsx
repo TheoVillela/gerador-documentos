@@ -2,7 +2,8 @@
  * Formulário de um documento, gerado a partir dos metadados dos campos.
  * A validação usa o mesmo schema do servidor (ver ./form/schemas.ts), então as
  * mensagens são as mesmas; o 422 do servidor também aparece campo a campo.
- * Nenhum dado do formulário é logado nem guardado no navegador.
+ * Nenhum dado do formulário é logado nem guardado no navegador. A única leitura de storage
+ * é a do "Corrigir dados" (./form/handoff.ts), apagada na hora.
  * Campos com `group` viram seções (`<fieldset>` com "Etapa N de M" na legenda),
  * todas na mesma página: sem passos escondidos, o resumo de erros alcança qualquer campo.
  */
@@ -19,6 +20,7 @@ import {
   type SubmitOutcome,
 } from './form/errors';
 import { toFormData } from './form/form-data';
+import { createHandoffFill, fillIfEmpty, takeHandoff } from './form/handoff';
 import { fieldId, inputModeFor, isSegmented, placeholderFor } from './form/layout';
 import { maskFor } from './form/mask';
 import { amountInWordsHint, formatMoneyOnBlur, sanitizeMoneyInput } from './form/money';
@@ -53,18 +55,26 @@ export default function DocumentForm({ templateId, priceLabel, fields, turnstile
   const [summaryRequest, setSummaryRequest] = useState(0);
   const summaryRef = useRef<HTMLDivElement>(null);
 
+  // "Corrigir dados" (tela do pedido): lido e apagado do sessionStorage uma vez só,
+  // preenchido quando o schema carrega (regras em ./form/handoff.ts).
+  const [handoff] = useState(() => createHandoffFill(() => readHandoff(templateId)));
+
   // Schema do documento (chunk próprio). Se falhar, o servidor ainda valida tudo.
   useEffect(() => {
+    handoff.begin();
     let cancelled = false;
     loadClientSchema(templateId)
       .then((s) => {
-        if (!cancelled) setSchema(s);
+        if (cancelled) return;
+        setSchema(s);
+        const filled = handoff.complete(fields, s);
+        if (filled) setValues((prev) => fillIfEmpty(prev, filled));
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [templateId]);
+  }, [templateId, fields, handoff]);
 
   const {
     containerRef: captchaContainerRef,
@@ -491,6 +501,15 @@ function useTurnstile(siteKey: string) {
       if (widget.current) widget.current.api.reset(widget.current.id);
     },
   };
+}
+
+/** Dados do "Corrigir dados" deste documento, ou `null`. Nunca lança (storage bloqueado). */
+function readHandoff(templateId: string): unknown {
+  try {
+    return takeHandoff(window.sessionStorage, templateId, Date.now());
+  } catch {
+    return null;
+  }
 }
 
 function withoutKey(map: FieldErrorMap, key: string): FieldErrorMap {

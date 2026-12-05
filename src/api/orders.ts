@@ -17,6 +17,7 @@ import { createOrder } from '../domain/use-cases/create-order';
 import { downloadOrder } from '../domain/use-cases/download-order';
 import { getOrderSummary } from '../domain/use-cases/get-order';
 import { getOrderPreview } from '../domain/use-cases/get-order-preview';
+import { getOrderReview } from '../domain/use-cases/get-order-review';
 import type { AppEnv } from './app-env';
 import { bearerToken } from './bearer';
 import { logDelivered, logDeliveryFailure, logOrphan } from './delivery';
@@ -140,6 +141,36 @@ ordersRoutes.get('/current', rateLimit('order_read_ip', 'order_read_token'), asy
   // Sem token, token mal formado ou inexistente: a mesma resposta (não revela se existe).
   if (!summary) return c.json({ error: 'not_found' }, 404);
   return c.json({ ...summary, expiresAt: summary.expiresAt.toISOString() });
+});
+
+/**
+ * "Confira seus dados": os dados do pedido para leitura na tela da prévia, mais os valores
+ * gravados (para o "Corrigir dados", só em `draft`). Só antes do pagamento; o resto é o
+ * mesmo 404. Entrega tudo o que foi digitado, inclusive o que a prévia bloqueia: ver o
+ * topo de `get-order-review.ts` (por que é seguro e quando rever).
+ * Mesmo orçamento da consulta de status (`order_read`): é JSON pequeno, sem PDF.
+ * Nada do corpo vai para log (são dados pessoais).
+ */
+ordersRoutes.get('/current/data', rateLimit('order_read_ip', 'order_read_token'), async (c) => {
+  const result = await getOrderReview(bearerToken(c), c.var.deps);
+  if (!result.ok) {
+    if (result.error === 'review_failed') {
+      // Só o nome: a mensagem do Zod pode citar o texto digitado.
+      log.error({
+        event: 'order.review_failed',
+        order_id: result.orderId,
+        error: errorName(result.cause),
+      });
+      return c.json({ error: 'review_failed' }, 500);
+    }
+    return c.json({ error: 'not_found' }, 404);
+  }
+  // `values` só existe em `draft` (o caso de uso já omite em `awaiting_payment`).
+  return c.json({
+    templateId: result.templateId,
+    sections: result.sections,
+    ...(result.values ? { values: result.values } : {}),
+  });
 });
 
 ordersRoutes.get('/current/preview', rateLimit('order_pdf_ip', 'order_pdf_token'), async (c) => {

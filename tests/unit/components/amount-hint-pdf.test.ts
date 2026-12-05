@@ -11,6 +11,7 @@ import type { FieldMeta } from '../../../src/domain/validation/fields';
 import { templates } from '../../../src/templates';
 import { readPdf } from '../helpers/pdf-reader';
 import { CNPJ_NUMERIC, CPF_A, CPF_B, CREATED_AT, readableText } from '../helpers/template-pdf';
+import { PDF_TEST_TIMEOUT_MS } from '../helpers/timeouts';
 
 type MoneyMeta = Extract<FieldMeta, { kind: 'money' }>;
 
@@ -119,7 +120,7 @@ const NO_HINT = [
   '-1',
 ];
 
-describe.each(documents)('$id: dica de extenso × PDF', (doc) => {
+describe.each(documents)('$id: dica de extenso × PDF', { timeout: PDF_TEST_TIMEOUT_MS }, (doc) => {
   const { template, field, schema, sent } = setupDoc(doc);
 
   it.each(TYPED)('%j: o PDF final escreve o mesmo extenso da dica', async (typed) => {

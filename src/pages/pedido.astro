@@ -69,6 +69,18 @@ const directory = JSON.stringify(
         Abrir prévia em tela cheia
       </a>
 
+      <!-- Preenchido só com textContent (order/review.ts): nunca HTML vindo da API. -->
+      <section class="card order__review" aria-labelledby="review-title">
+        <h2 id="review-title">Confira seus dados</h2>
+        <p class="muted small">
+          É o que vai no documento. Achou algo errado? Corrija antes de pagar.
+        </p>
+        <p class="muted small" data-el="review-status" aria-live="polite">
+          Carregando seus dados...
+        </p>
+        <div data-el="review-list"></div>
+      </section>
+
       <div class="card order__summary">
         <div>
           <p class="order__doc" data-el="doc-name"></p>
@@ -77,10 +89,13 @@ const directory = JSON.stringify(
         <p class="order__price" data-el="price"></p>
       </div>
 
+      <p class="card order__fix-notice" data-el="fix-notice" role="status" hidden>
+        Se você enviou os dados corrigidos, pague o pedido novo, não este.
+      </p>
       <button type="button" class="button button--block" data-el="pay">
         Pagar com Pix
       </button>
-      <a class="button button--secondary button--block" data-el="fix" href="/">
+      <a class="button button--secondary button--block" data-el="fix" href="/" hidden>
         Corrigir dados
       </a>
       <p class="muted small order__note">
@@ -317,6 +332,48 @@ const directory = JSON.stringify(
   }
 
   .order__open[hidden] {
+    display: none;
+  }
+
+  .order__review {
+    gap: 12px;
+  }
+
+  .order__review h2 {
+    margin: 0;
+    font-size: 20px;
+  }
+
+  /* Criados pelo script (sem o atributo de escopo do Astro): por isso o :global. */
+  .order__review :global(h3) {
+    margin: 8px 0 0;
+    font-size: 15px;
+  }
+
+  .order__review :global(dl) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 8px 0 0;
+  }
+
+  .order__review :global(dt) {
+    font-size: 13px;
+    color: var(--text-2);
+  }
+
+  .order__review :global(dd) {
+    margin: 2px 0 0;
+    /* Quebra de linha do textarea aparece; palavra enorme quebra em vez de rolar de lado (375 px). */
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .order__fix-notice[hidden] {
+    display: none;
+  }
+
+  .order a[hidden] {
     display: none;
   }
 

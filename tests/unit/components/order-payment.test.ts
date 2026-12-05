@@ -180,7 +180,11 @@ function installBrowser(hash: string, routes: Record<string, Route>) {
   const turnstile = fakeTurnstile();
   const doc = { hidden: false, listeners: [] as (() => void)[] };
   const clipboard = { writeText: vi.fn<(text: string) => Promise<void>>(async () => {}) };
-  vi.stubGlobal('window', { location: { hash, pathname: '/pedido' }, turnstile: turnstile.api });
+  vi.stubGlobal('window', {
+    location: { hash, pathname: '/pedido' },
+    turnstile: turnstile.api,
+    addEventListener: () => {},
+  });
   vi.stubGlobal('history', { replaceState });
   vi.stubGlobal('fetch', fetchFake);
   vi.stubGlobal('document', {
@@ -225,6 +229,8 @@ async function openCheckout(routes: Record<string, Route> = {}) {
   const browser = installBrowser(`#${token}`, {
     '/api/orders/current': () => json(SUMMARY),
     '/api/orders/current/preview': () => pdf(),
+    // "Corrigir dados" só aparece depois que os dados chegam (e só em draft).
+    '/api/orders/current/data': () => json({ templateId: 'recibo', sections: [], values: {} }),
     '/api/orders/current/checkout': () => json(CHECKOUT_OK),
     ...routes,
   });
@@ -906,5 +912,52 @@ describe('/pedido: o token do pedido não vaza', () => {
     for (const [, init] of page.fetchFake.mock.calls) {
       expect(init?.headers).toMatchObject({ authorization: `Bearer ${token}` });
     }
+  });
+});
+
+describe('/pedido: "Corrigir dados" some quando o Pix é gerado nesta aba', () => {
+  it('antes do Pix (draft): "Corrigir dados" aparece', async () => {
+    const page = await openCheckout();
+
+    expect(page.els.fix?.hidden).toBe(false);
+  });
+
+  it('Pix gerado (caminho onEmail): "Corrigir dados" fica escondido', async () => {
+    const page = await abrirPix();
+
+    expect(page.visible()).toEqual(['pix']);
+    expect(page.els.fix?.hidden).toBe(true);
+  });
+
+  it('"Gerar novo Pix" e depois "Voltar para a prévia": continua escondido', async () => {
+    // Ninguém corrige os dados (pedido novo) e depois paga o Pix antigo com os velhos.
+    const page = await abrirPix();
+    page.els['pix-new']?.click();
+    await settle();
+
+    page.els['checkout-back']?.click();
+
+    expect(page.visible()).toEqual(['content']);
+    expect(page.els.fix?.hidden).toBe(true);
+  });
+
+  it('checkout recusado (Pix não gerado): "Corrigir dados" continua disponível', async () => {
+    const page = await openCheckout({
+      '/api/orders/current/checkout': () => json({ error: 'invalid_email' }, 422),
+    });
+    page.turnstile.solve();
+
+    await submit(page);
+
+    expect(page.els.fix?.hidden).toBe(false);
+  });
+
+  it('200 com corpo fora do formato (Pix não mostrado): "Corrigir dados" continua disponível', async () => {
+    const page = await openCheckout({ '/api/orders/current/checkout': () => json({ ok: 1 }) });
+    page.turnstile.solve();
+
+    await submit(page);
+
+    expect(page.els.fix?.hidden).toBe(false);
   });
 });
