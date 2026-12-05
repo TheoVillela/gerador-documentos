@@ -2,7 +2,7 @@
  * Rotas de pedido.
  *
  * O token do pedido NUNCA vai na URL: o link da tela leva o token no fragmento
- * (`/pedido#<token>`, que o navegador não envia ao servidor nem no Referer) e a
+ * (`/pedido/#<token>`, que o navegador não envia ao servidor nem no Referer) e a
  * API recebe no cabeçalho `Authorization: Bearer <token>` (que não entra nos logs
  * de requisição do Workers).
  *

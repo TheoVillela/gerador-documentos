@@ -171,7 +171,7 @@ export default function DocumentForm({ templateId, priceLabel, fields, turnstile
 
     if (outcome.kind === 'created') {
       // Token no fragmento: o navegador não manda o `#...` ao servidor nem no Referer.
-      window.location.assign(`/pedido#${outcome.token}`);
+      window.location.assign(`/pedido/#${outcome.token}`);
       return; // continua "Enviando..." até a próxima página abrir
     }
     setSubmitting(false);
@@ -253,8 +253,8 @@ export default function DocumentForm({ templateId, priceLabel, fields, turnstile
       <p className="small muted doc-form__privacy">
         Usamos estes dados só para montar o seu documento. Sem pagamento, eles são apagados em 48
         horas; com pagamento, em 30 dias. Não pedimos cadastro. O documento é um modelo e não
-        substitui orientação jurídica. <a href="/privacidade">Política de privacidade</a> ·{' '}
-        <a href="/termos">Termos de uso</a>
+        substitui orientação jurídica. <a href="/privacidade/">Política de privacidade</a> ·{' '}
+        <a href="/termos/">Termos de uso</a>
       </p>
 
       <p className="doc-form__error doc-form__submit-error" role="alert" aria-live="assertive">

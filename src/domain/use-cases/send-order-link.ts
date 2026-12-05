@@ -71,9 +71,12 @@ export async function sendOrderLink(
   return { outcome: 'sent' };
 }
 
-/** Link do pedido com o token no fragmento (`#`): o navegador nunca o manda ao servidor. */
+/**
+ * Link do pedido com o token no fragmento (`#`): o navegador nunca o manda ao servidor.
+ * `/pedido/` com barra: é a URL que a página estática responde sem redirecionamento.
+ */
 export function orderLink(siteUrl: string, token: string): string {
-  return `${siteUrl.replace(/\/+$/, '')}/pedido#${token}`;
+  return `${siteUrl.replace(/\/+$/, '')}/pedido/#${token}`;
 }
 
 export interface OrderLinkMessageInput {

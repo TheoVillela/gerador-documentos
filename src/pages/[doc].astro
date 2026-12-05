@@ -1,22 +1,27 @@
 ---
 /**
- * Página de cada documento (ex.: /recibo): texto de SEO + formulário.
- * Estática: gerada no build a partir do registro de templates.
+ * Página de cada documento (ex.: /recibo): formulário no topo (quem vem da busca quer
+ * preencher) e, depois dele, o texto de SEO do documento (src/templates/<id>/page.ts).
+ * Estática: gerada no build a partir do registro de templates e do registro de páginas.
+ * Só HTML: o FAQ usa <details>, sem script novo (a CSP é por hash).
  */
 import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
 import DocumentForm from '../components/DocumentForm';
-import { documentPaths, type DocumentPageProps } from '../components/document-pages';
+import { documentPaths, type DocumentPageWithContent } from '../components/document-pages';
 import Base from '../layouts/Base.astro';
 import { templates } from '../templates';
+import { pageContents } from '../templates/pages';
 
 export const prerender = true;
 
 export function getStaticPaths() {
-  return documentPaths(templates.list());
+  return documentPaths(templates.list(), pageContents);
 }
 
-type Props = DocumentPageProps;
-const { id, name, description, priceLabel, fields, seoTitle, seoDescription } = Astro.props;
+type Props = DocumentPageWithContent;
+const { id, name, description, priceLabel, fields, seoTitle, seoDescription, content } =
+  Astro.props;
+const lowerName = name.toLocaleLowerCase('pt-BR');
 ---
 
 <Base title={seoTitle} description={seoDescription} csp="turnstile">
@@ -24,20 +29,67 @@ const { id, name, description, priceLabel, fields, seoTitle, seoDescription } = 
     <header class="doc-page__intro">
       <p class="eyebrow">{name}</p>
       <h1>
-        Modelo de <span class="accent">{name.toLocaleLowerCase('pt-BR')}</span>
+        Modelo de <span class="accent">{lowerName}</span>
       </h1>
       <p class="muted">{description}</p>
       <p class="muted small">
         Preencha, veja a prévia grátis, pague {priceLabel} com Pix e baixe o PDF. Sem cadastro.
       </p>
     </header>
-    <DocumentForm
-      client:load
-      templateId={id}
-      priceLabel={priceLabel}
-      fields={fields}
-      turnstileSiteKey={PUBLIC_TURNSTILE_SITE_KEY}
-    />
+    <div id="formulario" class="doc-page__form">
+      <DocumentForm
+        client:load
+        templateId={id}
+        priceLabel={priceLabel}
+        fields={fields}
+        turnstileSiteKey={PUBLIC_TURNSTILE_SITE_KEY}
+      />
+    </div>
+
+    <section class="doc-about" aria-labelledby="sobre-o-modelo">
+      <h2 id="sobre-o-modelo">Sobre o modelo de {lowerName}</h2>
+      <p>{content.intro}</p>
+
+      <h3>Para que serve</h3>
+      {content.purpose.map((paragraph) => (
+        <p>{paragraph}</p>
+      ))}
+
+      <h3>Quando usar</h3>
+      <ul>
+        {content.whenToUse.map((item) => (
+          <li>{item}</li>
+        ))}
+      </ul>
+
+      <h3>O que você vai precisar</h3>
+      <ul>
+        {content.youWillNeed.map((item) => (
+          <li>{item}</li>
+        ))}
+      </ul>
+      <p>
+        <a class="button button--secondary" href="#formulario">
+          Preencher agora
+        </a>
+      </p>
+
+      <h3>Perguntas frequentes</h3>
+      <div class="doc-about__faq">
+        {content.faq.map((item) => (
+          <details>
+            <summary>{item.question}</summary>
+            <p>{item.answer}</p>
+          </details>
+        ))}
+      </div>
+
+      <p class="muted small doc-about__note">
+        Este é um modelo pronto, preenchido com os dados que você digita. Ele não substitui a
+        orientação de um advogado para o seu caso. Leia o
+        <a href="/termos/#aviso-juridico">aviso jurídico nos termos de uso</a>.
+      </p>
+    </section>
   </div>
 </Base>
 
@@ -58,6 +110,67 @@ const { id, name, description, priceLabel, fields, seoTitle, seoDescription } = 
 
   .doc-page__intro p {
     margin: 0 0 8px;
+  }
+
+  /* O link "Preencher agora" volta para cá: deixa um respiro acima do formulário. */
+  .doc-page__form {
+    scroll-margin-top: 16px;
+  }
+
+  .doc-about {
+    margin-top: 48px;
+  }
+
+  .doc-about h2 {
+    margin: 0 0 10px;
+    font-size: 24px;
+  }
+
+  .doc-about h3 {
+    margin: 28px 0 10px;
+    font-size: 19px;
+  }
+
+  .doc-about p,
+  .doc-about li {
+    color: var(--text-2);
+  }
+
+  .doc-about ul {
+    margin: 0 0 12px;
+    padding-left: 20px;
+  }
+
+  .doc-about li + li {
+    margin-top: 6px;
+  }
+
+  .doc-about__faq {
+    display: grid;
+    gap: 10px;
+  }
+
+  .doc-about details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0 16px;
+  }
+
+  .doc-about summary {
+    /* Sem display: flex, que tira o triângulo de abrir/fechar do <summary>. */
+    padding: 14px 0;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .doc-about details p {
+    margin: 0 0 14px;
+  }
+
+  .doc-about__note {
+    margin-top: 28px;
   }
 
   @media (min-width: 768px) {

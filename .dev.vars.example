@@ -22,6 +22,8 @@ MERCADOPAGO_WEBHOOK_SECRET=
 # (onboarding@resend.dev), o Resend só entrega para o e-mail da sua própria conta.
 RESEND_API_KEY=
 # Origem do site no link do e-mail (http só em localhost; fora daqui, https).
+# A origem das páginas (canônica, sitemap, robots) é outra variável, de BUILD:
+# PUBLIC_SITE_URL, que não entra aqui (ver README, "Ambientes e deploy").
 SITE_URL=http://localhost:4321
 #
 # Anti-bot — chave de teste oficial do Turnstile (sempre passa). Em produção, a chave real.

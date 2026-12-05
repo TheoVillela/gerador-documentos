@@ -2,6 +2,7 @@
 import { defineConfig, envField, fontProviders } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 import react from '@astrojs/react';
+import { parseSiteUrl } from './src/components/seo';
 
 /** Chave de site de TESTE do Turnstile (sempre passa). Staging e produção definem a real no build. */
 const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA';
@@ -17,7 +18,14 @@ if (deployEnv && (!siteKey || siteKey === TURNSTILE_TEST_SITE_KEY)) {
   );
 }
 
+// Origem pública do site (ex.: https://exemplo.com.br), a mesma do SITE_URL do Worker.
+// Com ela: canônica, og:url, sitemap com URLs e robots liberado (fora do staging). Sem ela:
+// nada disso, e o robots bloqueia tudo. Inválida (sem https, com caminho) quebra o build.
+const site = parseSiteUrl(process.env.PUBLIC_SITE_URL);
+
 export default defineConfig({
+  // Só definido com PUBLIC_SITE_URL: um `site` de mentira geraria canônicas erradas.
+  ...(site ? { site } : {}),
   // 'server' garante que o Worker (com a API Hono e o cron) seja sempre gerado.
   // Páginas de conteúdo/SEO devem declarar `export const prerender = true`
   // para virarem HTML estático.
@@ -40,6 +48,9 @@ export default defineConfig({
         access: 'public',
         default: TURNSTILE_TEST_SITE_KEY,
       }),
+      // Ambiente do build (ex.: staging). Público e lido no build: o robots.txt do staging
+      // bloqueia os buscadores (src/pages/robots.txt.ts).
+      CLOUDFLARE_ENV: envField.string({ context: 'server', access: 'public', optional: true }),
     },
   },
   // Fontes baixadas NO BUILD e servidas pelo próprio site (/_astro/fonts): o navegador

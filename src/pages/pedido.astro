@@ -1,11 +1,12 @@
 ---
 /**
  * Prévia, pagamento com Pix, confirmação e download do pedido. Estática: o conteúdo vem da API,
- * com o token lido do fragmento (`/pedido#<token>`) por um script do próprio site.
+ * com o token lido do fragmento (`/pedido/#<token>`) por um script do próprio site.
  * O único script de fora é o Turnstile (Cloudflare), carregado só na etapa de pagamento.
  */
 import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
 import Base from '../layouts/Base.astro';
+import { servedPath } from '../components/seo';
 import { templates } from '../templates';
 
 export const prerender = true;
@@ -13,7 +14,9 @@ export const prerender = true;
 // Nome e página de cada documento, para a tela e o "Corrigir dados" (só dados públicos).
 const directory = JSON.stringify(
   Object.fromEntries(
-    templates.list().map((t) => [t.meta.id, { name: t.meta.name, path: `/${t.meta.id}` }]),
+    templates
+      .list()
+      .map((t) => [t.meta.id, { name: t.meta.name, path: servedPath(`/${t.meta.id}`) }]),
   ),
 );
 ---
@@ -156,7 +159,7 @@ const directory = JSON.stringify(
         <p class="order__error" data-el="checkout-error" role="alert"></p>
         <p class="muted small">
           O e-mail também vai para o Mercado Pago, que processa o pagamento. Veja a{' '}
-          <a href="/privacidade">política de privacidade</a>.
+          <a href="/privacidade/">política de privacidade</a>.
         </p>
       </form>
     </section>

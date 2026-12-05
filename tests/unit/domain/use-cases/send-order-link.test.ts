@@ -177,8 +177,8 @@ describe('sendOrderLink', () => {
 
     // Criado em 04/12 15:00 UTC → apagado em 03/01 15:00 UTC = 12:00 em Brasília.
     expect(message.text).toContain('03/01/2027 às 12:00 (horário de Brasília)');
-    expect(message.text).toContain(`${SITE}/pedido#${token}`);
-    expect(message.html).toContain(`href="${SITE}/pedido#${token}"`);
+    expect(message.text).toContain(`${SITE}/pedido/#${token}`);
+    expect(message.html).toContain(`href="${SITE}/pedido/#${token}"`);
     expect(message.idempotencyKey).toBe(`order-link/${t.order.id}`);
     // O e-mail sai antes do PDF: não promete documento "pronto".
     expect(message.subject).toContain('Pagamento confirmado');
@@ -193,7 +193,7 @@ describe('buildOrderLinkMessage', () => {
   it('escapa o que é interpolado no HTML (sem injeção)', () => {
     const message = buildOrderLinkMessage({
       to: EMAIL,
-      link: 'https://x.example/pedido#"><script>alert(1)</script>',
+      link: 'https://x.example/pedido/#"><script>alert(1)</script>',
       deadline: new Date(AGORA),
       orderId: 'o1',
     });
@@ -206,7 +206,7 @@ describe('buildOrderLinkMessage', () => {
   it('o HTML só tem um link, o nosso', () => {
     const message = buildOrderLinkMessage({
       to: EMAIL,
-      link: `${SITE}/pedido#${generateToken()}`,
+      link: `${SITE}/pedido/#${generateToken()}`,
       deadline: new Date(AGORA),
       orderId: 'o1',
     });
@@ -218,7 +218,7 @@ describe('buildOrderLinkMessage', () => {
 
 describe('helpers da mensagem', () => {
   it('orderLink tira a barra final da origem', () => {
-    expect(orderLink('https://x.example/', 'abc')).toBe('https://x.example/pedido#abc');
+    expect(orderLink('https://x.example/', 'abc')).toBe('https://x.example/pedido/#abc');
   });
 
   it('escapeHtml escapa os 5 caracteres especiais', () => {
@@ -285,18 +285,18 @@ describe('sendOrderLink: token do e-mail', () => {
 
 describe('sendOrderLink: link exato', () => {
   it.each([SITE, `${SITE}/`, `${SITE}///`])(
-    'origem "%s" → a linha do link no texto é exatamente <origem>/pedido#<token>, sem barra dupla',
+    'origem "%s" → a linha do link no texto é exatamente <origem>/pedido/#<token>, sem barra dupla',
     async (siteUrl) => {
       const t = await setup();
       await sendOrderLink(t.order.id, { ...t.deps, siteUrl });
       const message = t.mailer.only();
       const token = tokenFromMessage(message);
 
-      const linkLine = message.text.split('\n').find((l) => l.includes('/pedido#'));
+      const linkLine = message.text.split('\n').find((l) => l.includes('/pedido/#'));
 
-      expect(linkLine).toBe(`https://docgen.example/pedido#${token}`);
+      expect(linkLine).toBe(`https://docgen.example/pedido/#${token}`);
       expect(linkLine?.replace('https://', '')).not.toContain('//');
-      expect(message.html).toContain(`href="https://docgen.example/pedido#${token}"`);
+      expect(message.html).toContain(`href="https://docgen.example/pedido/#${token}"`);
     },
   );
 
@@ -365,10 +365,10 @@ describe('sendOrderLink: prazo no fuso de Brasília perto da meia-noite', () => 
 
 describe('buildOrderLinkMessage: HTML escapado', () => {
   it.each([
-    'https://x.example/pedido#a&b',
-    "https://x.example/pedido#'onmouseover='alert(1)",
-    'https://x.example/pedido#</a><img src=x onerror=alert(1)>',
-    'javascript:alert(1)//pedido#x',
+    'https://x.example/pedido/#a&b',
+    "https://x.example/pedido/#'onmouseover='alert(1)",
+    'https://x.example/pedido/#</a><img src=x onerror=alert(1)>',
+    'javascript:alert(1)//pedido/#x',
   ])('link hostil "%s" não abre tag nem atributo novo', (link) => {
     const message = buildOrderLinkMessage({
       to: EMAIL,
@@ -388,7 +388,7 @@ describe('buildOrderLinkMessage: HTML escapado', () => {
     const to = 'zzq"<b>@example.com';
     const message = buildOrderLinkMessage({
       to,
-      link: `${SITE}/pedido#${generateToken()}`,
+      link: `${SITE}/pedido/#${generateToken()}`,
       deadline: new Date(AGORA),
       orderId: 'o1',
     });

@@ -4,7 +4,9 @@ import {
   parseTemplateDirectory,
   readTokenFromHash,
 } from '../../../src/components/order/fragment';
+import { servedPath } from '../../../src/components/seo';
 import { generateToken } from '../../../src/domain/token';
+import { templates } from '../../../src/templates';
 
 describe('readTokenFromHash', () => {
   it('lê um token gerado de verdade', () => {
@@ -126,10 +128,29 @@ describe('parseTemplateDirectory', () => {
     ['javascript:', 'javascript:alert(1)'],
     ['absoluta', 'https://evil.example/recibo'],
     ['com query', '/recibo?x=1'],
+    ['com dois segmentos', '/recibo/outro'],
+    ['com barra dupla', '/recibo//'],
   ])('descarta caminho que não é local (%s)', (_, path) => {
     const json = JSON.stringify({ recibo: { name: 'Recibo', path } });
 
     expect(parseTemplateDirectory(json)).toEqual({});
+  });
+
+  it('aceita o caminho com barra final, como as páginas são servidas', () => {
+    const json = JSON.stringify({ recibo: { name: 'Recibo', path: '/recibo/' } });
+
+    expect(parseTemplateDirectory(json)).toEqual({ recibo: { name: 'Recibo', path: '/recibo/' } });
+  });
+
+  // Regressão: o /pedido embute servedPath('/<id>'); se o parser recusar esse formato, o
+  // diretório sai vazio e o "Corrigir dados" some sem erro nenhum.
+  it('aceita o caminho de cada documento do registro, como o /pedido embute', () => {
+    const entries = templates
+      .list()
+      .map((t) => [t.meta.id, { name: t.meta.name, path: servedPath(`/${t.meta.id}`) }]);
+    const json = JSON.stringify(Object.fromEntries(entries));
+
+    expect(Object.keys(parseTemplateDirectory(json))).toEqual(entries.map(([id]) => id));
   });
 
   it.each([undefined, '', 'não é json', '[]', 'null', '{"recibo": 1}'])(

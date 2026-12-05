@@ -1,7 +1,7 @@
 /**
  * Partes puras da página /pedido (testáveis sem DOM).
  *
- * O token chega no fragmento (`/pedido#<token>`): o navegador não manda o `#...` ao
+ * O token chega no fragmento (`/pedido/#<token>`): o navegador não manda o `#...` ao
  * servidor nem no `Referer`. A página lê, guarda em memória e tira da barra.
  */
 import { isValidTokenFormat } from '../../domain/token';
@@ -38,7 +38,8 @@ export function parseOrderSummary(body: unknown): OrderView | null {
   };
 }
 
-const LOCAL_PATH = /^\/[a-z0-9-]*$/;
+// "/recibo/" (como as páginas são servidas) ou "/recibo"; nada além de um segmento simples.
+const LOCAL_PATH = /^\/(?:[a-z0-9-]+\/?)?$/;
 
 /** Nome e página de cada documento, embutidos no HTML no build. */
 export type TemplateDirectory = Readonly<Record<string, { name: string; path: string }>>;
@@ -52,7 +53,7 @@ export function parseTemplateDirectory(json: string | undefined): TemplateDirect
     for (const [id, entry] of Object.entries(value)) {
       if (!isRecord(entry)) continue;
       const { name, path } = entry;
-      // Só caminho local simples ("/recibo"): nada de "//outro-site" nem "javascript:".
+      // Só caminho local simples ("/recibo/"): nada de "//outro-site" nem "javascript:".
       if (typeof name === 'string' && typeof path === 'string' && LOCAL_PATH.test(path)) {
         out[id] = { name, path };
       }
