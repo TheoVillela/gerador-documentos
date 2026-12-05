@@ -31,6 +31,7 @@ import {
   textProblems,
   watermarks,
 } from '../helpers/template-pdf';
+import { PDF_TEST_TIMEOUT_MS } from '../helpers/timeouts';
 
 /**
  * Entrada como vem do formulário (com máscara). Dados fictícios. A caução pede
@@ -398,7 +399,7 @@ describe('contrato de aluguel: texto', () => {
   });
 });
 
-describe('contrato de aluguel: PDF', () => {
+describe('contrato de aluguel: PDF', { timeout: PDF_TEST_TIMEOUT_MS }, () => {
   it('PDF final contém todo o texto e as assinaturas, sem marca d’água nem caixa', async () => {
     const { doc, pages } = await readPdf(await generate(validInput(), false));
     const text = contentText(pages);
@@ -440,43 +441,47 @@ describe('contrato de aluguel: PDF', () => {
   });
 });
 
-describe('contrato de aluguel: prévia esconde as cláusulas padrão e as assinaturas', () => {
-  // Marcadores ASCII de uma palavra (a quebra de linha não os parte).
-  // R$ 19.753,08 = caução de 2 aluguéis de R$ 9.876,54.
-  const HIDDEN = [
-    'benfeitorias',
-    'Getulio',
-    'sublocar',
-    'TESTEMUNHA',
-    'R$ 9.876,54',
-    'R$ 19.753,08',
-    'vencido',
-  ];
-  const input = validInput({ rentAmount: 987_654 });
-
-  it('nenhum marcador está em lugar nenhum do arquivo da prévia', async () => {
-    expect(await markersFoundIn(await generate(input, true), HIDDEN)).toEqual([]);
-  });
-
-  it('controle: no PDF final, os mesmos marcadores são encontrados', async () => {
-    expect(await markersFoundIn(await generate(input, false), HIDDEN)).toEqual(HIDDEN);
-  });
-
-  it('a prévia é idêntica byte a byte para quaisquer valores das cláusulas bloqueadas', async () => {
-    const variants = [
-      {},
-      { rentAmount: 1, dueDay: 31, adjustmentIndex: 'ipca', guarantee: 'fiador' },
-      { depositRents: 3 },
-      { termMonths: 119, startDate: '2030-06-15', guarantee: 'sem-garantia', penaltyRents: 0 },
-      { rentAmount: LONGEST_AMOUNT, adjustmentIndex: 'inpc', guarantee: 'seguro-fianca' },
+describe(
+  'contrato de aluguel: prévia esconde as cláusulas padrão e as assinaturas',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    // Marcadores ASCII de uma palavra (a quebra de linha não os parte).
+    // R$ 19.753,08 = caução de 2 aluguéis de R$ 9.876,54.
+    const HIDDEN = [
+      'benfeitorias',
+      'Getulio',
+      'sublocar',
+      'TESTEMUNHA',
+      'R$ 9.876,54',
+      'R$ 19.753,08',
+      'vencido',
     ];
-    const hashes = new Set<string>();
-    for (const v of variants) hashes.add(sha256(await generate(validInput(v), true)));
-    expect(hashes.size).toBe(1);
-  });
-});
+    const input = validInput({ rentAmount: 987_654 });
 
-describe('contrato de aluguel: pior entrada', () => {
+    it('nenhum marcador está em lugar nenhum do arquivo da prévia', async () => {
+      expect(await markersFoundIn(await generate(input, true), HIDDEN)).toEqual([]);
+    });
+
+    it('controle: no PDF final, os mesmos marcadores são encontrados', async () => {
+      expect(await markersFoundIn(await generate(input, false), HIDDEN)).toEqual(HIDDEN);
+    });
+
+    it('a prévia é idêntica byte a byte para quaisquer valores das cláusulas bloqueadas', async () => {
+      const variants = [
+        {},
+        { rentAmount: 1, dueDay: 31, adjustmentIndex: 'ipca', guarantee: 'fiador' },
+        { depositRents: 3 },
+        { termMonths: 119, startDate: '2030-06-15', guarantee: 'sem-garantia', penaltyRents: 0 },
+        { rentAmount: LONGEST_AMOUNT, adjustmentIndex: 'inpc', guarantee: 'seguro-fianca' },
+      ];
+      const hashes = new Set<string>();
+      for (const v of variants) hashes.add(sha256(await generate(validInput(v), true)));
+      expect(hashes.size).toBe(1);
+    });
+  },
+);
+
+describe('contrato de aluguel: pior entrada', { timeout: PDF_TEST_TIMEOUT_MS }, () => {
   it.each(FILLERS.flatMap(([name, fill]) => [true, false].map((p) => [name, fill, p] as const)))(
     'todos os campos no limite (%s, prévia=%s) cabem no teto de páginas',
     async (_, fill, preview) => {
@@ -501,16 +506,20 @@ describe('contrato de aluguel: pior entrada', () => {
   );
 });
 
-describe('contrato de aluguel v1: PDF final congelado (caracterização)', () => {
-  /*
-   * Se este snapshot quebrar, o texto ou o layout da v1 mudou: suba `meta.version`
-   * (pedidos antigos precisam continuar recebendo o mesmo documento).
-   */
-  it('texto, posição e fonte de cada linha do contrato de referência', async () => {
-    const { pages } = await readPdf(await generate(validInput(), false));
-    expect(layoutSnapshot(pages)).toMatchSnapshot();
-  });
-});
+describe(
+  'contrato de aluguel v1: PDF final congelado (caracterização)',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    /*
+     * Se este snapshot quebrar, o texto ou o layout da v1 mudou: suba `meta.version`
+     * (pedidos antigos precisam continuar recebendo o mesmo documento).
+     */
+    it('texto, posição e fonte de cada linha do contrato de referência', async () => {
+      const { pages } = await readPdf(await generate(validInput(), false));
+      expect(layoutSnapshot(pages)).toMatchSnapshot();
+    });
+  },
+);
 
 describe('contrato de aluguel: registro', () => {
   it('versão 1, R$ 9,90, nome e descrição', () => {
@@ -525,82 +534,82 @@ describe('contrato de aluguel: registro', () => {
   });
 });
 
-describe('contrato de aluguel: todas as combinações de opções', () => {
-  /*
-   * Teste de propriedade: finalidade × índice × garantia (a caução com 1, 2 e 3
-   * aluguéis) × multa × vencimento (2 × 3 × 6 × 4 × 5 = 720 contratos). Os dias
-   * 28 a 31 são a fronteira do "último dia do mês"; o dia 1 é o menor.
-   */
-  const GUARANTEE_OPTIONS: { guarantee: string; depositRents?: number }[] = [
-    ...[1, 2, 3].map((depositRents) => ({ guarantee: 'caucao', depositRents })),
-    ...GUARANTEES.filter((g) => g.value !== 'caucao').map((g) => ({ guarantee: g.value })),
-  ];
-  const ALL = combinations({
-    purpose: PURPOSES.map((o) => o.value),
-    adjustmentIndex: ADJUSTMENT_INDEXES.map((o) => o.value),
-    guaranteeOption: GUARANTEE_OPTIONS,
-    penaltyRents: [0, 1, 2, 3],
-    dueDay: [1, 28, 29, 30, 31],
-  }).map(({ guaranteeOption, ...rest }) => ({ ...guaranteeOption, ...rest }));
+describe(
+  'contrato de aluguel: todas as combinações de opções',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    /*
+     * Teste de propriedade: finalidade × índice × garantia (a caução com 1, 2 e 3
+     * aluguéis) × multa × vencimento (2 × 3 × 6 × 4 × 5 = 720 contratos). Os dias
+     * 28 a 31 são a fronteira do "último dia do mês"; o dia 1 é o menor.
+     */
+    const GUARANTEE_OPTIONS: { guarantee: string; depositRents?: number }[] = [
+      ...[1, 2, 3].map((depositRents) => ({ guarantee: 'caucao', depositRents })),
+      ...GUARANTEES.filter((g) => g.value !== 'caucao').map((g) => ({ guarantee: g.value })),
+    ];
+    const ALL = combinations({
+      purpose: PURPOSES.map((o) => o.value),
+      adjustmentIndex: ADJUSTMENT_INDEXES.map((o) => o.value),
+      guaranteeOption: GUARANTEE_OPTIONS,
+      penaltyRents: [0, 1, 2, 3],
+      dueDay: [1, 28, 29, 30, 31],
+    }).map(({ guaranteeOption, ...rest }) => ({ ...guaranteeOption, ...rest }));
 
-  it('o texto de toda combinação é bem formado (sem undefined, espaço ou pontuação dupla, parênteses vazios)', () => {
-    const failures = ALL.flatMap((combo) =>
-      textProblems(fullText(combo)).map((p) => `${JSON.stringify(combo)}: ${p}`),
-    );
-    expect(failures).toEqual([]);
-  });
-
-  it('toda combinação tem 10 cláusulas, cada uma com texto', () => {
-    for (const combo of ALL) {
-      const t = contratoDeAluguelText(parsed(combo));
-      expect(t.clauses.map((c) => c.title)).toEqual([
-        'DO OBJETO',
-        'DO PRAZO',
-        'DO ALUGUEL E DO PAGAMENTO',
-        'DO REAJUSTE',
-        'DOS ENCARGOS',
-        'DO USO E DA CONSERVAÇÃO',
-        'DAS BENFEITORIAS',
-        'DA GARANTIA',
-        'DA RESCISÃO E DA MULTA',
-        'DO FORO',
-      ]);
-      for (const p of t.clauses.flatMap((c) => c.paragraphs)) expect(p.trim()).not.toBe('');
-    }
-  });
-
-  it('"último dia do mês" aparece só nos vencimentos 29, 30 e 31', () => {
-    for (const dueDay of [1, 28, 29, 30, 31]) {
-      expect(fullText({ dueDay }).includes('último dia do mês'), `dia ${dueDay}`).toBe(dueDay > 28);
-    }
-  });
-
-  // PDF: um teste por opção de garantia (a caução com 1, 2 e 3 aluguéis), para cada um caber no timeout.
-  it.each(GUARANTEE_OPTIONS)(
-    'PDF final de cada combinação com garantia $guarantee ($depositRents aluguéis de caução): completo, bem formado e dentro do teto de páginas',
-    async ({ guarantee, depositRents }) => {
-      const combos = ALL.filter(
-        (c) => c.guarantee === guarantee && c.depositRents === depositRents,
+    it('o texto de toda combinação é bem formado (sem undefined, espaço ou pontuação dupla, parênteses vazios)', () => {
+      const failures = ALL.flatMap((combo) =>
+        textProblems(fullText(combo)).map((p) => `${JSON.stringify(combo)}: ${p}`),
       );
-      for (const combo of combos) {
-        const { pages } = await readPdf(await generate(validInput(combo), false));
-        const text = readableText(pages);
-        const label = JSON.stringify(combo);
-        expect(pages.length, label).toBeLessThanOrEqual(MAX_PAGES);
-        expect(textProblems(text), label).toEqual([]);
-        expect(text, label).toContain('CLÁUSULA 10ª – DO FORO');
-        expect(text, label).toContain('TESTEMUNHA 2');
-      }
-    },
-  );
+      expect(failures).toEqual([]);
+    });
 
-  // Timeout explícito: gera centenas de prévias em série (todas as combinações de cada
-  // finalidade). Leva ~2,5 s sozinho, mas estourava os 5 s padrão com a suíte inteira
-  // rodando em paralelo (CPU disputada). A verificação é a mesma; só o prazo cresceu.
-  const PREVIEW_IDENTITY_TIMEOUT_MS = 30_000;
-  it(
-    'a prévia de qualquer combinação da mesma finalidade é idêntica byte a byte',
-    async () => {
+    it('toda combinação tem 10 cláusulas, cada uma com texto', () => {
+      for (const combo of ALL) {
+        const t = contratoDeAluguelText(parsed(combo));
+        expect(t.clauses.map((c) => c.title)).toEqual([
+          'DO OBJETO',
+          'DO PRAZO',
+          'DO ALUGUEL E DO PAGAMENTO',
+          'DO REAJUSTE',
+          'DOS ENCARGOS',
+          'DO USO E DA CONSERVAÇÃO',
+          'DAS BENFEITORIAS',
+          'DA GARANTIA',
+          'DA RESCISÃO E DA MULTA',
+          'DO FORO',
+        ]);
+        for (const p of t.clauses.flatMap((c) => c.paragraphs)) expect(p.trim()).not.toBe('');
+      }
+    });
+
+    it('"último dia do mês" aparece só nos vencimentos 29, 30 e 31', () => {
+      for (const dueDay of [1, 28, 29, 30, 31]) {
+        expect(fullText({ dueDay }).includes('último dia do mês'), `dia ${dueDay}`).toBe(
+          dueDay > 28,
+        );
+      }
+    });
+
+    // PDF: um teste por opção de garantia (a caução com 1, 2 e 3 aluguéis), para cada um caber no timeout.
+    it.each(GUARANTEE_OPTIONS)(
+      'PDF final de cada combinação com garantia $guarantee ($depositRents aluguéis de caução): completo, bem formado e dentro do teto de páginas',
+      async ({ guarantee, depositRents }) => {
+        const combos = ALL.filter(
+          (c) => c.guarantee === guarantee && c.depositRents === depositRents,
+        );
+        for (const combo of combos) {
+          const { pages } = await readPdf(await generate(validInput(combo), false));
+          const text = readableText(pages);
+          const label = JSON.stringify(combo);
+          expect(pages.length, label).toBeLessThanOrEqual(MAX_PAGES);
+          expect(textProblems(text), label).toEqual([]);
+          expect(text, label).toContain('CLÁUSULA 10ª – DO FORO');
+          expect(text, label).toContain('TESTEMUNHA 2');
+        }
+      },
+    );
+
+    // Centenas de prévias em série: o prazo vem do `describe` (PDF_TEST_TIMEOUT_MS).
+    it('a prévia de qualquer combinação da mesma finalidade é idêntica byte a byte', async () => {
       for (const purpose of PURPOSES.map((p) => p.value)) {
         const hashes = new Set<string>();
         for (const combo of ALL.filter((c) => c.purpose === purpose && c.dueDay !== 1)) {
@@ -608,10 +617,9 @@ describe('contrato de aluguel: todas as combinações de opções', () => {
         }
         expect(hashes.size, purpose).toBe(1);
       }
-    },
-    PREVIEW_IDENTITY_TIMEOUT_MS,
-  );
-});
+    });
+  },
+);
 
 describe('contrato de aluguel: texto digitado com pontuação, aspas e parênteses no fim', () => {
   it.each([
@@ -715,41 +723,45 @@ describe('contrato de aluguel: CPF e CNPJ em cada parte', () => {
   });
 });
 
-describe('contrato de aluguel: prévia esconde os valores escolhidos nas cláusulas bloqueadas', () => {
-  /*
-   * Valores do pedido que caem nas cláusulas bloqueadas: o aluguel por extenso
-   * (R$ 9.876,54 = "nove mil, oitocentos e setenta e seis reais e cinquenta e quatro
-   * centavos"), o mês de início, o prazo, o vencimento, o índice e a garantia.
-   */
-  const input = validInput({
-    rentAmount: 987_654,
-    startDate: '2030-06-15',
-    termMonths: 47,
-    dueDay: 17,
-    adjustmentIndex: 'ipca',
-    guarantee: 'seguro-fianca',
-  });
-  const HIDDEN = [
-    'setenta',
-    'cinquenta',
-    'centavos',
-    'junho',
-    '47 meses',
-    'dia 17',
-    'IPCA',
-    'seguro',
-  ];
+describe(
+  'contrato de aluguel: prévia esconde os valores escolhidos nas cláusulas bloqueadas',
+  { timeout: PDF_TEST_TIMEOUT_MS },
+  () => {
+    /*
+     * Valores do pedido que caem nas cláusulas bloqueadas: o aluguel por extenso
+     * (R$ 9.876,54 = "nove mil, oitocentos e setenta e seis reais e cinquenta e quatro
+     * centavos"), o mês de início, o prazo, o vencimento, o índice e a garantia.
+     */
+    const input = validInput({
+      rentAmount: 987_654,
+      startDate: '2030-06-15',
+      termMonths: 47,
+      dueDay: 17,
+      adjustmentIndex: 'ipca',
+      guarantee: 'seguro-fianca',
+    });
+    const HIDDEN = [
+      'setenta',
+      'cinquenta',
+      'centavos',
+      'junho',
+      '47 meses',
+      'dia 17',
+      'IPCA',
+      'seguro',
+    ];
 
-  it('nenhum desses valores está em lugar nenhum do arquivo da prévia', async () => {
-    expect(await markersFoundIn(await generate(input, true), HIDDEN)).toEqual([]);
-  });
+    it('nenhum desses valores está em lugar nenhum do arquivo da prévia', async () => {
+      expect(await markersFoundIn(await generate(input, true), HIDDEN)).toEqual([]);
+    });
 
-  it('controle: no PDF final, os mesmos valores são encontrados', async () => {
-    expect(await markersFoundIn(await generate(input, false), HIDDEN)).toEqual(HIDDEN);
-  });
-});
+    it('controle: no PDF final, os mesmos valores são encontrados', async () => {
+      expect(await markersFoundIn(await generate(input, false), HIDDEN)).toEqual(HIDDEN);
+    });
+  },
+);
 
-describe('contrato de aluguel: pior entrada por garantia', () => {
+describe('contrato de aluguel: pior entrada por garantia', { timeout: PDF_TEST_TIMEOUT_MS }, () => {
   it.each(GUARANTEES.flatMap((g) => FILLERS.map(([name, fill]) => [g.value, name, fill] as const)))(
     'garantia %s com todos os campos no limite (%s) cabe no teto de páginas',
     async (guarantee, _, fill) => {
@@ -775,7 +787,7 @@ describe('contrato de aluguel: pior entrada por garantia', () => {
   );
 });
 
-describe('contrato de aluguel: generate valida a entrada', () => {
+describe('contrato de aluguel: generate valida a entrada', { timeout: PDF_TEST_TIMEOUT_MS }, () => {
   it('recusa chave extra também no generate (não só no schema)', async () => {
     await expect(generate(validInput({ email: 'x@example.com' }), false)).rejects.toThrow(ZodError);
   });

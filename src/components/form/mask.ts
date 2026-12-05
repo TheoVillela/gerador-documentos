@@ -9,8 +9,12 @@ const CPF_MASK = '000.000.000-00';
 /** CNPJ alfanumérico (Receita, julho de 2026): 12 letras ou dígitos + 2 dígitos. */
 const CNPJ_MASK = 'AA.AAA.AAA/AAAA-00';
 
-/** Rótulo no começo do texto colado: "CPF:", "cnpj -", "CPF " etc. */
-const LABEL_PREFIX = /^\s*(CPF|CNPJ)\s*[:-]?\s*/i;
+/**
+ * Rótulo no começo do texto colado: "CPF:", "cnpj -", "CPF " etc. O separador (`:`, `-`
+ * ou espaço) é obrigatório: o CNPJ alfanumérico pode COMEÇAR com "CPF" ou "CNPJ"
+ * ("CPF12345000131"), e sem separador essas letras fazem parte do número.
+ */
+const LABEL_PREFIX = /^\s*(?:CPF|CNPJ)(?:\s*[:-]\s*|\s+)/i;
 
 const fitsSlot = (slot: string, char: string) =>
   slot === '0' ? /[0-9]/.test(char) : /[0-9A-Z]/.test(char);

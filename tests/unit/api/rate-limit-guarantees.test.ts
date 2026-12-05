@@ -131,11 +131,12 @@ function blockAll(limiters: FakeRateLimiters) {
 }
 
 describe('rate limit: toda rota registrada da API tem limitador', () => {
-  it('o roteador tem as 7 rotas conhecidas (se mudar, revise a tabela do rate-limit.test.ts)', () => {
+  it('o roteador tem as 8 rotas conhecidas (se mudar, revise a tabela do rate-limit.test.ts)', () => {
     expect(ROUTES.map((r) => `${r.method} ${r.path}`).sort()).toEqual(
       [
         'GET /api/health',
         'GET /api/orders/current',
+        'GET /api/orders/current/data',
         'GET /api/orders/current/download',
         'GET /api/orders/current/preview',
         'POST /api/orders',

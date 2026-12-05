@@ -76,6 +76,12 @@ const ROUTES: Route[] = [
   },
   { method: 'POST', path: '/api/webhooks/pix', limiters: ['webhook_ip'] },
   { method: 'GET', path: '/api/health', limiters: ['health_ip'] },
+  // No fim: os testes abaixo usam as posições anteriores (ROUTES[0] a ROUTES[6]).
+  {
+    method: 'GET',
+    path: '/api/orders/current/data',
+    limiters: ['order_read_ip', 'order_read_token'],
+  },
 ];
 
 function call(
