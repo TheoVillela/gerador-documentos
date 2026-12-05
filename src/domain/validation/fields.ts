@@ -30,6 +30,12 @@ interface FieldMetaBase {
   label: string;
   help?: string;
   required: boolean;
+  /**
+   * Seção do formulário ("Quem pagou"), posta por `inGroup`. Só apresentação: o
+   * schema, o `check` e o `render` nunca leem este campo, então mudar ou tirar
+   * um grupo não muda a validação nem o PDF (e não pede versão nova do template).
+   */
+  group?: string;
 }
 
 /**
@@ -141,6 +147,30 @@ export function optional<N extends string, S extends z.ZodType>(
     meta: { ...field.meta, required: false },
     schema: z.preprocess((v) => (isBlank(v) ? undefined : v), field.schema.optional()),
   };
+}
+
+/**
+ * Põe vários campos, em sequência, na mesma seção do formulário:
+ * `[...inGroup('Quem pagou', [textField(...), cpfField(...)]), ...]`.
+ * Um rótulo por bloco (e não uma opção em cada campo): o rótulo é escrito uma vez
+ * só e o schema mostra visualmente onde cada seção começa e termina.
+ * Devolve o mesmo tipo da lista (tupla), então `FormData` continua inferido campo a campo.
+ */
+export function inGroup<const F extends readonly Field[]>(label: string, fields: F): F {
+  if (label.trim() === '' || label !== label.trim()) {
+    throw new Error(`inGroup: invalid label "${label}"`);
+  }
+  if (fields.length === 0) throw new Error(`inGroup ${label}: no fields`);
+  const grouped = fields.map((field) => {
+    // Grupo dentro de grupo não existe: o de fora sobrescreveria o de dentro em silêncio.
+    if (field.meta.group !== undefined) {
+      throw new Error(`inGroup ${label}: field ${field.name} already in ${field.meta.group}`);
+    }
+    return { ...field, meta: { ...field.meta, group: label } };
+  });
+  // `map` devolve um array comum; os itens são os mesmos campos (só `meta.group` mudou),
+  // então a tupla de entrada descreve a saída com exatidão.
+  return grouped as unknown as F;
 }
 
 function textSchema(maxLength: number, multiline: boolean) {

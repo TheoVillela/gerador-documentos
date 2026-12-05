@@ -1,6 +1,7 @@
 import {
   cpfOrCnpjField,
   dateField,
+  inGroup,
   moneyField,
   optional,
   selectField,
@@ -25,25 +26,35 @@ export const PAYMENT_METHOD_LABELS = Object.fromEntries(
  * Campos do recibo, na ordem do formulário. Coleta o mínimo (LGPD): o documento
  * de quem paga é opcional; o de quem recebe é obrigatório porque é quem assina.
  * Textos curtos e sem textarea: o recibo sempre cabe em uma página.
+ * Os grupos (`inGroup`) são só as seções do formulário; não mudam o PDF.
  */
 export const fields = [
-  textField({ name: 'payerName', label: 'Nome de quem pagou', maxLength: 120 }),
-  optional(cpfOrCnpjField({ name: 'payerDocument', label: 'CPF ou CNPJ de quem pagou' })),
-  textField({ name: 'receiverName', label: 'Nome de quem recebeu', maxLength: 120 }),
-  cpfOrCnpjField({
-    name: 'receiverDocument',
-    label: 'CPF ou CNPJ de quem recebeu',
-    help: 'Vai embaixo da assinatura.',
-  }),
-  moneyField({ name: 'amount', label: 'Valor recebido' }),
-  textField({
-    name: 'description',
-    label: 'Referente a',
-    help: 'Sem artigo no começo: entra depois de "referente ao pagamento de". Ex.: aluguel de dezembro de 2026 do imóvel da Rua das Flores, 123.',
-    maxLength: 300,
-  }),
-  selectField({ name: 'paymentMethod', label: 'Forma de pagamento', options: PAYMENT_METHODS }),
-  textField({ name: 'city', label: 'Cidade', maxLength: 60 }),
-  // Sem limite "até hoje": recibo de aluguel costuma ser preparado antes do pagamento.
-  dateField({ name: 'date', label: 'Data do recibo', min: '2000-01-01', max: '2100-12-31' }),
+  ...inGroup('Quem pagou', [
+    textField({ name: 'payerName', label: 'Nome de quem pagou', maxLength: 120 }),
+    optional(cpfOrCnpjField({ name: 'payerDocument', label: 'CPF ou CNPJ de quem pagou' })),
+  ]),
+  ...inGroup('Quem recebeu', [
+    textField({ name: 'receiverName', label: 'Nome de quem recebeu', maxLength: 120 }),
+    cpfOrCnpjField({
+      name: 'receiverDocument',
+      label: 'CPF ou CNPJ de quem recebeu',
+      help: 'Vai embaixo da assinatura.',
+    }),
+  ]),
+  ...inGroup('Pagamento', [
+    moneyField({ name: 'amount', label: 'Valor recebido' }),
+    textField({
+      name: 'description',
+      label: 'Referente a',
+      help: 'Sem artigo no começo: entra depois de "referente ao pagamento de". Ex.: aluguel de dezembro de 2026 do imóvel da Rua das Flores, 123.',
+      maxLength: 300,
+    }),
+    selectField({ name: 'paymentMethod', label: 'Forma de pagamento', options: PAYMENT_METHODS }),
+  ]),
+  // A data do recibo não é a do pagamento: cidade e data ficam numa seção própria.
+  ...inGroup('Assinatura', [
+    textField({ name: 'city', label: 'Cidade', maxLength: 60 }),
+    // Sem limite "até hoje": recibo de aluguel costuma ser preparado antes do pagamento.
+    dateField({ name: 'date', label: 'Data do recibo', min: '2000-01-01', max: '2100-12-31' }),
+  ]),
 ] as const;

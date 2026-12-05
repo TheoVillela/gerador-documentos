@@ -3,6 +3,8 @@
  * A validação usa o mesmo schema do servidor (ver ./form/schemas.ts), então as
  * mensagens são as mesmas; o 422 do servidor também aparece campo a campo.
  * Nenhum dado do formulário é logado nem guardado no navegador.
+ * Campos com `group` viram seções (`<fieldset>` com "Etapa N de M" na legenda),
+ * todas na mesma página: sem passos escondidos, o resumo de erros alcança qualquer campo.
  */
 import { useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react';
 import type { z } from 'zod';
@@ -19,8 +21,9 @@ import {
 import { toFormData } from './form/form-data';
 import { fieldId, inputModeFor, isSegmented, placeholderFor } from './form/layout';
 import { maskFor } from './form/mask';
-import { formatMoneyOnBlur, sanitizeMoneyInput } from './form/money';
+import { amountInWordsHint, formatMoneyOnBlur, sanitizeMoneyInput } from './form/money';
 import { loadClientSchema } from './form/schemas';
+import { formSections, looseRuns, sectionStepLabel } from './form/sections';
 import { loadTurnstile, type TurnstileApi } from './form/turnstile';
 import './DocumentForm.css';
 
@@ -35,6 +38,7 @@ interface Props {
 export default function DocumentForm({ templateId, priceLabel, fields, turnstileSiteKey }: Props) {
   const names = useMemo(() => fields.map((f) => f.name), [fields]);
   const known = useMemo(() => new Set(names), [names]);
+  const runs = useMemo(() => looseRuns(formSections(fields)), [fields]);
 
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(names.map((n) => [n, ''])),
@@ -108,6 +112,19 @@ export default function DocumentForm({ templateId, priceLabel, fields, turnstile
       setValues((prev) => ({ ...prev, [field.name]: formatMoneyOnBlur(prev[field.name] ?? '') }));
     }
     setTouched((prev) => (prev.has(field.name) ? prev : new Set(prev).add(field.name)));
+  }
+
+  function renderField(field: FieldMeta) {
+    return (
+      <FormField
+        key={field.name}
+        field={field}
+        value={values[field.name] ?? ''}
+        error={visibleErrors[field.name]}
+        onChange={(raw) => setValue(field, raw)}
+        onBlur={() => onBlur(field)}
+      />
+    );
   }
 
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -190,17 +207,27 @@ export default function DocumentForm({ templateId, priceLabel, fields, turnstile
         </div>
       )}
 
-      <div className="doc-form__fields card">
-        {fields.map((field) => (
-          <FormField
-            key={field.name}
-            field={field}
-            value={values[field.name] ?? ''}
-            error={visibleErrors[field.name]}
-            onChange={(raw) => setValue(field, raw)}
-            onBlur={() => onBlur(field)}
-          />
-        ))}
+      {/* Campos soltos seguidos dividem um cartão; sem seções, é a lista corrida de sempre. */}
+      <div className="doc-form__fields">
+        {runs.map((block) =>
+          Array.isArray(block) ? (
+            <div key={`soltos-${block[0]?.name ?? ''}`} className="doc-form__loose card">
+              {block.map(renderField)}
+            </div>
+          ) : (
+            <fieldset key={`secao-${block.step}`} className="doc-section card">
+              <legend className="doc-section__legend">
+                <span className="doc-section__step">
+                  {sectionStepLabel(block.step, block.totalSteps)}
+                  {/* Pausa para o leitor de tela entre a etapa e o nome; na tela, a quebra de linha basta. */}
+                  <span className="visually-hidden">: </span>
+                </span>
+                <span className="doc-section__title">{block.label}</span>
+              </legend>
+              <div className="doc-section__fields">{block.fields.map(renderField)}</div>
+            </fieldset>
+          ),
+        )}
       </div>
 
       <div className="doc-form__captcha">
@@ -254,11 +281,19 @@ interface FieldProps {
   onBlur: () => void;
 }
 
+/** Tempo sem digitar antes de o leitor de tela ouvir o valor por extenso. */
+const HINT_ANNOUNCE_DELAY_MS = 1000;
+
 function FormField({ field, value, error, onChange, onBlur }: FieldProps) {
   const id = fieldId(field.name);
   const helpId = field.help ? `${id}-ajuda` : undefined;
   const errorId = `${id}-erro`;
-  const describedBy = [helpId, error ? errorId : undefined].filter(Boolean).join(' ') || undefined;
+  const hint = field.kind === 'money' ? amountInWordsHint(field, value) : null;
+  // A dica visível muda a cada tecla; a região viva só recebe o valor quando a digitação para.
+  const announcedHint = useSettledValue(hint, HINT_ANNOUNCE_DELAY_MS);
+  const hintId = field.kind === 'money' ? `${id}-extenso` : undefined;
+  const describedBy =
+    [helpId, hintId, error ? errorId : undefined].filter(Boolean).join(' ') || undefined;
   const common = {
     id,
     name: field.name,
@@ -385,9 +420,31 @@ function FormField({ field, value, error, onChange, onBlur }: FieldProps) {
       </label>
       {help}
       {control}
+      {hintId && (
+        <>
+          {/* Visual: acompanha a digitação. Escondida do leitor de tela, que ouve a de baixo. */}
+          <p className="doc-field__hint" aria-hidden="true">
+            {hint}
+          </p>
+          {/* Sempre no DOM (região viva só anuncia o que muda nela); atualiza só depois da pausa. */}
+          <p id={hintId} className="visually-hidden" aria-live="polite">
+            {announcedHint}
+          </p>
+        </>
+      )}
       {errorLine}
     </div>
   );
+}
+
+/** `value` depois de `delayMs` sem mudar (para não anunciar a cada tecla). */
+function useSettledValue<T>(value: T, delayMs: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
 }
 
 /** Widget do Turnstile: carrega o script, renderiza e guarda o token (uso único). */

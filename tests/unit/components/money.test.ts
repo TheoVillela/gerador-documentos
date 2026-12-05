@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  amountInWordsHint,
   centsToMoneyInput,
   formatMoneyOnBlur,
   sanitizeMoneyInput,
 } from '../../../src/components/form/money';
 import { parseBrlToCents } from '../../../src/domain/validation/br';
+import { moneyField } from '../../../src/domain/validation/fields';
 
 describe('sanitizeMoneyInput', () => {
   it.each([
@@ -78,5 +80,43 @@ describe('dinheiro: formatos estranhos', () => {
     for (const cents of [0, 1, 9, 10, 99, 100, 101, 999_999, 1_000_000_000, 123_456_789]) {
       expect(parseBrlToCents(centsToMoneyInput(cents))).toBe(cents);
     }
+  });
+});
+
+describe('amountInWordsHint', () => {
+  const meta = moneyField({ name: 'amount', label: 'Valor' }).meta;
+  if (meta.kind !== 'money') throw new Error('expected money meta');
+  const field = meta;
+
+  it.each([
+    ['9,90', 'Por extenso no documento: nove reais e noventa centavos'],
+    ['0,01', 'Por extenso no documento: um centavo'],
+    ['1.500', 'Por extenso no documento: mil e quinhentos reais'],
+    ['R$ 2.500,50', 'Por extenso no documento: dois mil e quinhentos reais e cinquenta centavos'],
+    ['1.000.000,00', 'Por extenso no documento: um milhão de reais'],
+    ['10.000.000,00', 'Por extenso no documento: dez milhões de reais'],
+  ])('%j → %j', (input, expected) => {
+    expect(amountInWordsHint(field, input)).toBe(expected);
+  });
+
+  it.each([
+    ['vazio', ''],
+    ['só espaços', '   '],
+    ['zero (abaixo do mínimo de 1 centavo)', '0,00'],
+    ['mal formado', '1,2,3'],
+    ['três casas decimais', '1,234'],
+    ['acima do máximo do campo', '10.000.000,01'],
+    ['enorme (colagem)', '9'.repeat(20)],
+  ])('sem dica: %s', (_case, input) => {
+    expect(amountInWordsHint(field, input)).toBeNull();
+  });
+
+  it('respeita os limites do próprio campo', () => {
+    const narrow = moneyField({ name: 'x', label: 'X', minCents: 100, maxCents: 500 }).meta;
+    if (narrow.kind !== 'money') throw new Error('expected money meta');
+
+    expect(amountInWordsHint(narrow, '0,99')).toBeNull();
+    expect(amountInWordsHint(narrow, '1,00')).toBe('Por extenso no documento: um real');
+    expect(amountInWordsHint(narrow, '5,01')).toBeNull();
   });
 });
