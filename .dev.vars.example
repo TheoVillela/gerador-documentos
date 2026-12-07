@@ -36,3 +36,9 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 # sempre responde hostname "example.com" (e sem "action"), não "localhost":
 # https://developers.cloudflare.com/turnstile/troubleshooting/testing/
 TURNSTILE_ALLOWED_HOSTNAMES=example.com
+#
+# Alerta de pedido pago sem PDF (cron de 5 em 5 min): o SEU e-mail. Opcional; sem ele, o
+# alerta fica só no log `delivery.stuck`. Em staging/produção: `npx wrangler secret put
+# ALERT_EMAIL_TO --env staging`. Precisa da RESEND_API_KEY e, até o domínio verificado no
+# Resend, tem de ser o e-mail da conta Resend.
+ALERT_EMAIL_TO=

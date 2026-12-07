@@ -13,6 +13,7 @@ import type {
 } from '../domain/ports';
 import type { PaymentProvider } from '../domain/payments/provider';
 import type { TemplateCatalog } from '../domain/templates';
+import type { AlertStuckDeliveriesDeps } from '../domain/use-cases/alert-stuck-deliveries';
 import type { PurgeExpiredOrdersDeps } from '../domain/use-cases/purge-expired-orders';
 import { CloudflareRateLimiter } from '../infra/cloudflare-rate-limiter';
 import { createDb } from '../infra/d1/db';
@@ -143,4 +144,43 @@ export function buildPurgeDeps(env: Env): PurgeExpiredOrdersDeps {
     files: new R2FileStorage(env.FILES),
     clock: systemClock,
   };
+}
+
+/**
+ * O que o alerta de entrega parada usa (cron de 5 em 5 min): pagamentos, relógio e, se
+ * configurado, o e-mail do dono. Sem destino válido o alerta fica só no log.
+ */
+export function buildAlertDeps(env: Env): AlertStuckDeliveriesDeps {
+  return {
+    payments: new D1PaymentRepository(createDb(env.DB)),
+    clock: systemClock,
+    alert: buildAlertTarget({
+      RESEND_API_KEY: env.RESEND_API_KEY,
+      EMAIL_FROM: env.EMAIL_FROM,
+      // Segredo opcional (fora do `secrets.required`: o deploy não depende dele), por isso
+      // não aparece no tipo gerado do Env. É o e-mail do dono: não vai para o git.
+      ALERT_EMAIL_TO: readOptionalString(env, 'ALERT_EMAIL_TO'),
+    }),
+  };
+}
+
+/** Um endereço só, sem espaço, vírgula nem `<>`: nada de lista ou "Nome <e-mail>". */
+const ALERT_EMAIL_PATTERN = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
+
+/** Destino do alerta, ou `null` se faltar a chave do Resend, o remetente ou o destinatário. */
+export function buildAlertTarget(env: {
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
+  ALERT_EMAIL_TO?: string;
+}): AlertStuckDeliveriesDeps['alert'] {
+  const to = (env.ALERT_EMAIL_TO ?? '').trim();
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return null;
+  if (to.length > 254 || !ALERT_EMAIL_PATTERN.test(to)) return null;
+  return { mailer: new ResendMailer({ apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM }), to };
+}
+
+/** Lê uma var/segredo que não está no tipo gerado do Env, sem `as`. */
+function readOptionalString(env: object, key: string): string | undefined {
+  const value: unknown = Reflect.get(env, key);
+  return typeof value === 'string' ? value : undefined;
 }

@@ -111,6 +111,19 @@ export interface PaymentRepository {
    * Só chame depois de `chargeConfirmsPayment(...)` ser `true`.
    */
   confirmPayment(providerRef: string, paidAt: Date): Promise<ConfirmPaymentResult>;
+  /**
+   * Entregas paradas: pagamentos `paid` cujo pedido continua `paid` (o PDF não foi entregue)
+   * e que foram confirmados até `paidBefore`. Mais antigos primeiro, no máximo `limit`.
+   * Só ids e datas: nada pessoal. Um pedido com dois pagamentos pagos (o segundo vira
+   * estorno manual) pode aparecer duas vezes; quem chama junta pelo `orderId`.
+   */
+  listStuckDeliveries(paidBefore: Date, limit: number): Promise<StuckDeliveryRef[]>;
+}
+
+/** Pedido pago e ainda não entregue (ver `PaymentRepository.listStuckDeliveries`). */
+export interface StuckDeliveryRef {
+  orderId: string;
+  paidAt: Date;
 }
 
 export interface FileStorage {

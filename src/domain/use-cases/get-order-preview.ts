@@ -16,7 +16,7 @@ export interface GetOrderPreviewDeps {
 }
 
 export type GetOrderPreviewResult =
-  | { ok: true; pdf: Uint8Array; filename: string }
+  | { ok: true; pdf: Uint8Array; filename: string; orderId: string; templateId: string }
   | { ok: false; error: 'not_found' }
   | { ok: false; error: 'preview_failed'; orderId: string; cause: unknown };
 
@@ -51,7 +51,13 @@ export async function getOrderPreview(
     }
     const pdf = await template.generate(formData, { preview: true, createdAt: now });
     // Nome fixo pelo tipo de documento: nunca o nome da pessoa (vai para o disco de quem baixa).
-    return { ok: true, pdf, filename: `${template.meta.id}-previa.pdf` };
+    return {
+      ok: true,
+      pdf,
+      filename: `${template.meta.id}-previa.pdf`,
+      orderId: order.id,
+      templateId: template.meta.id,
+    };
   } catch (cause) {
     return { ok: false, error: 'preview_failed', orderId: order.id, cause };
   }

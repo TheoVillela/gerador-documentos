@@ -40,6 +40,10 @@ export interface LogFields {
   skipped?: number;
   failed?: number;
   batches?: number;
+  /** Minutos que um pedido pago está sem entrega (`delivery.stuck`). */
+  stuck_minutes?: number;
+  /** Contagem genérica de um evento (ex.: pedidos parados listados). */
+  count?: number;
 }
 
 type Level = 'info' | 'warn' | 'error';

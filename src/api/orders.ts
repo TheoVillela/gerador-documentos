@@ -189,6 +189,8 @@ ordersRoutes.get('/current/preview', rateLimit('order_pdf_ip', 'order_pdf_token'
     // Mesmo 404 da consulta: sem token, mal formado, inexistente, expirado ou já apagado.
     return c.json({ error: 'not_found' }, 404);
   }
+  // Etapa "viu a prévia" do funil: a prévia não fica gravada no banco (docs/funil.md).
+  log.info({ event: 'order.previewed', order_id: result.orderId, template_id: result.templateId });
   // Cópia para um Uint8Array<ArrayBuffer> (o que o Hono aceita) sem `as`; o PDF tem poucos KB.
   return c.body(new Uint8Array(result.pdf), 200, {
     'Content-Type': 'application/pdf',

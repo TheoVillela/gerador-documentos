@@ -1,5 +1,9 @@
 import type { Payment } from '../../../src/domain/payments/payment';
-import type { ConfirmPaymentResult, PaymentRepository } from '../../../src/domain/ports';
+import type {
+  ConfirmPaymentResult,
+  PaymentRepository,
+  StuckDeliveryRef,
+} from '../../../src/domain/ports';
 import type { InMemoryOrderRepository } from './in-memory-order-repository';
 
 /**
@@ -47,6 +51,21 @@ export class InMemoryPaymentRepository implements PaymentRepository {
     payment.status = 'paid';
     payment.paidAt = new Date(paidAt);
     return this.orders.markPaidIfAwaiting(payment.orderId, payment.amountCents);
+  }
+
+  async listStuckDeliveries(paidBefore: Date, limit: number): Promise<StuckDeliveryRef[]> {
+    if (!this.orders) throw new Error('InMemoryPaymentRepository needs the orders repository');
+    const found: StuckDeliveryRef[] = [];
+    const candidates = this.rows
+      .filter((p) => p.status === 'paid' && p.paidAt !== null && p.paidAt <= paidBefore)
+      .sort((a, b) => (a.paidAt?.getTime() ?? 0) - (b.paidAt?.getTime() ?? 0));
+    for (const payment of candidates) {
+      const order = await this.orders.findById(payment.orderId);
+      if (order?.status === 'paid' && payment.paidAt) {
+        found.push({ orderId: payment.orderId, paidAt: new Date(payment.paidAt) });
+      }
+    }
+    return found.slice(0, limit);
   }
 
   /** Para os testes: todos os pagamentos gravados (cópias). */

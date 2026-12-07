@@ -45,6 +45,7 @@ export const orders = sqliteTable(
   },
   (t) => [
     index('orders_expires_at_idx').on(t.expiresAt), // usado pelo cron de limpeza
+    index('orders_status_idx').on(t.status), // alerta de entrega parada (status = 'paid')
     check('orders_status_check', oneOf('status', ORDER_STATUSES)),
     check('orders_price_check', sql`${t.priceCents} >= 0`),
     check('orders_template_version_check', sql`${t.templateVersion} >= 1`),
