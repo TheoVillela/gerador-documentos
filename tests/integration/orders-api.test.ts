@@ -4,6 +4,7 @@ import { buildDeps } from '../../src/api/deps';
 import { hashToken } from '../../src/domain/token';
 import { FakeCaptcha, reciboFormData } from '../helpers/order-fixtures';
 import { createTestPlatform } from './helpers/d1';
+import { DOCUMENT_PRICE_CENTS } from '../../src/domain/pricing';
 
 /**
  * POST e GET de pedido pela API, com o composition root de verdade (D1OrderRepository
@@ -60,7 +61,7 @@ describe('API de pedidos com D1 real', () => {
       status: 'draft',
       templateId: 'recibo',
       templateVersion: 1,
-      priceCents: 990,
+      priceCents: DOCUMENT_PRICE_CENTS,
     });
     expect(new Date(String(summary.expiresAt)).toISOString()).toBe(summary.expiresAt);
     expect(summary).not.toHaveProperty('formData');

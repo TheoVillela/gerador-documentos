@@ -26,6 +26,7 @@ import {
   watermarks,
 } from '../helpers/template-pdf';
 import { PDF_TEST_TIMEOUT_MS } from '../helpers/timeouts';
+import { DOCUMENT_PRICE_CENTS } from '../../../src/domain/pricing';
 
 /** Entrada como vem do formulário (com máscara). Dados fictícios. */
 function validInput(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -246,13 +247,13 @@ describe(
 );
 
 describe('declaração de residência: registro', () => {
-  it('versão 1, R$ 9,90, nome', () => {
+  it('versão 1, preço único, nome', () => {
     expect(templates.latest('declaracao-de-residencia')).toBe(declaracaoDeResidencia);
     expect(templates.get('declaracao-de-residencia', 1)).toBe(declaracaoDeResidencia);
     expect(declaracaoDeResidencia.meta).toMatchObject({
       id: 'declaracao-de-residencia',
       version: 1,
-      priceCents: 990,
+      priceCents: DOCUMENT_PRICE_CENTS,
       name: 'Declaração de residência',
     });
   });

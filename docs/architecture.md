@@ -378,9 +378,11 @@ Hono e Astro rodam em Node, Bun, Vercel ou VPS. O R2 é compatível com a API do
   - **Funil:** `docs/funil.md` (consulta por dia: criados → checkout → pagos → entregues → receita). A prévia não é gravada no banco: log `info` `order.previewed` (`order_id`, `template_id`), contado no Workers Logs por `order_id` distinto.
   - **Logger:** `tests/unit/infra/log.test.ts` prova com `@ts-expect-error` que e-mail, CPF, nome, endereço, `formData` e token não compilam como campo de log.
 
+- **Preço único de R$ 1,99 (decisão do Theo, 07/12/2026).** Todo documento custa o mesmo: a constante `DOCUMENT_PRICE_CENTS` (`src/domain/pricing.ts`) e cada `meta.ts` aponta para ela. Por que manter `priceCents` no `TemplateMeta` em vez de ler a constante direto no núcleo: o núcleo (criação do pedido, checkout, webhook) continua igual, e um preço por documento no futuro volta a ser só trocar o `meta.ts`. O pedido grava `price_cents` na criação, então pedidos abertos antes da mudança mantêm o valor que a pessoa viu, e o webhook continua exigindo valor pago = `price_cents` do pedido. A home não mostra preço por documento, só uma vez no selo do topo; a página de cada documento e o pedido continuam mostrando o valor. Taxa do Mercado Pago (~0,99%) fica em ~R$ 0,02 por venda. Um teste garante que todo modelo registrado usa o preço único.
+
 ## 11. Em aberto (decidir junto)
 - ~~**Gateway Pix:** Mercado Pago ou Asaas.~~ **Decidido: Mercado Pago (03/12/2026), detalhes na #12.**
-- **Preço por documento:** sugestão para testar: R$ 9,90 a R$ 19,90.
+- ~~**Preço por documento.**~~ **Decidido (07/12/2026): preço único de R$ 1,99, ver a seção 10.**
 - **Nome e domínio** do site.
 - ~~**Formato da prévia (decidir antes da T09).**~~ **Decidido na T09 (03/12/2026): opção (a), ver a seção 10.** Antes, a prévia é o PDF completo com marca d'água por cima. A marca usa a mesma fonte do corpo e o rodapé diz "PRÉVIA", mas **quem tem o arquivo consegue removê-la** (e o texto pode ser copiado). Opções: (a) prévia em PDF com todos os dados digitados, mas o texto padrão cortado depois da 1ª cláusula ("[disponível após o pagamento]"): protege de verdade e é barato (recomendado); (b) prévia em HTML; (c) aceitar o risco no MVP (público pouco técnico, R$ 9,90 a R$ 19,90).
 - **Visual:** direção de design (cores, tipografia, tom). Fazer um protótipo das telas antes de codar o front.

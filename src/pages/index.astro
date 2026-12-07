@@ -2,12 +2,15 @@
 /** Home: o que o site faz e a lista de documentos (vinda do registro). */
 import { documentPageProps } from '../components/document-pages';
 import { servedPath } from '../components/seo';
+import { formatBrl } from '../domain/format/br';
+import { DOCUMENT_PRICE_CENTS } from '../domain/pricing';
 import Base from '../layouts/Base.astro';
 import { templates } from '../templates';
 
 export const prerender = true;
 
 const documents = templates.list().map(documentPageProps);
+const price = formatBrl(DOCUMENT_PRICE_CENTS);
 ---
 
 <Base
@@ -16,7 +19,7 @@ const documents = templates.list().map(documentPageProps);
 >
   <section class="container hero">
     <div class="hero__text">
-      <p class="hero__badge">Sem cadastro. Você só paga o que baixar.</p>
+      <p class="hero__badge">Sem cadastro. {price} por documento, só se baixar.</p>
       <h1>
         Documentos prontos, <span class="accent">sem complicação.</span>
       </h1>
@@ -36,7 +39,6 @@ const documents = templates.list().map(documentPageProps);
                 <strong>{doc.name}</strong>
                 <span>{doc.description}</span>
               </span>
-              <span class="documents__price">{doc.priceLabel}</span>
             </a>
           </li>
         ))}
@@ -133,11 +135,6 @@ const documents = templates.list().map(documentPageProps);
   .documents__name span {
     font-size: 13px;
     color: var(--text-3);
-  }
-
-  .documents__price {
-    font-weight: 600;
-    white-space: nowrap;
   }
 
   .how {

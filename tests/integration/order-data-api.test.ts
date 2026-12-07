@@ -17,6 +17,7 @@ import {
 import { FakeMailer, tokenFromMessage } from '../unit/helpers/fake-mailer';
 import { FakePaymentProvider } from '../unit/helpers/fake-payment-provider';
 import { createTestPlatform } from './helpers/d1';
+import { DOCUMENT_PRICE_CENTS } from '../../src/domain/pricing';
 
 const SITE = 'https://docgen.example';
 const AGORA = new Date('2026-12-03T15:00:00.000Z');
@@ -115,7 +116,7 @@ describe('GET /api/orders/current/data com D1 real', () => {
     provider.charges.set(ref, {
       providerRef: ref,
       status: 'paid',
-      amountCents: 990,
+      amountCents: DOCUMENT_PRICE_CENTS,
       paidAt: clock.now(),
     });
     provider.webhookResult = { ok: true, providerRef: ref };

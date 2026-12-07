@@ -22,6 +22,7 @@ import {
   type PageContent,
 } from '../helpers/pdf-reader';
 import { PDF_TEST_TIMEOUT_MS } from '../helpers/timeouts';
+import { DOCUMENT_PRICE_CENTS } from '../../../src/domain/pricing';
 
 /*
  * Dados fictícios: nomes e endereço inventados; CPFs e CNPJs com dígito
@@ -475,9 +476,13 @@ describe('recibo: pior entrada', { timeout: PDF_TEST_TIMEOUT_MS }, () => {
 });
 
 describe('recibo: registro', () => {
-  it('templates.latest("recibo") devolve a versão 1 com preço de R$ 9,90', () => {
+  it('templates.latest("recibo") devolve a versão 1 com o preço único', () => {
     const template = templates.latest('recibo');
-    expect(template?.meta).toMatchObject({ id: 'recibo', version: 1, priceCents: 990 });
+    expect(template?.meta).toMatchObject({
+      id: 'recibo',
+      version: 1,
+      priceCents: DOCUMENT_PRICE_CENTS,
+    });
   });
 
   it('templates.get("recibo", 1) devolve o mesmo template (pedido usa a versão gravada)', () => {

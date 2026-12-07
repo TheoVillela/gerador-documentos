@@ -15,6 +15,7 @@ import { FakeCaptcha, reciboFormData } from '../helpers/order-fixtures';
 import { FakeClock } from '../unit/helpers/fake-clock';
 import { FakePaymentProvider } from '../unit/helpers/fake-payment-provider';
 import { createTestPlatform } from './helpers/d1';
+import { DOCUMENT_PRICE_CENTS } from '../../src/domain/pricing';
 
 const AGORA = '2026-12-04T15:00:00.000Z';
 const MINUTE_MS = 60 * 1000;
@@ -130,7 +131,11 @@ describe('Checkout com D1 real', () => {
 
     expect(res.status).toBe(200);
     const [pagamento] = await pagamentosDoPedido(token);
-    expect(pagamento).toMatchObject({ status: 'pending', amount_cents: 990, paid_at: null });
+    expect(pagamento).toMatchObject({
+      status: 'pending',
+      amount_cents: DOCUMENT_PRICE_CENTS,
+      paid_at: null,
+    });
     expect(pagamento.pix_copy_paste).toEqual(expect.any(String));
     const pedido = await linhaDoPedido(token);
     expect(pedido).toMatchObject({ status: 'awaiting_payment', email: EMAIL });
