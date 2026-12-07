@@ -186,6 +186,8 @@
         {
           "binding": "DB",
           "database_name": "gerador-documentos-staging",
+          // Criado em 07/12/2026 (região ENAM, a mais perto do Brasil). O id não é segredo.
+          "database_id": "a1eac4fa-be1c-4b11-89fb-70d2c64b36ed",
           "migrations_dir": "src/db/migrations",
         },
       ],
