@@ -71,6 +71,8 @@ export const buildDeps: BuildDeps = (env) => {
       accessToken: env.MERCADOPAGO_ACCESS_TOKEN,
       environment,
       webhookSecret: env.MERCADOPAGO_WEBHOOK_SECRET,
+      // Só no staging (sandbox); em produção, definida vira erro no checkout.
+      testPayerFirstName: env.MERCADOPAGO_TEST_PAYER_FIRST_NAME,
       now: () => systemClock.now(),
     }),
     files: new R2FileStorage(env.FILES),

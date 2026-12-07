@@ -173,6 +173,42 @@ describe('ENVIRONMENT pelo buildDeps de verdade: Mercado Pago', () => {
     expect(networkCalls).toHaveLength(1);
     expect(networkCalls[0]).toContain('api.mercadopago.com');
   });
+
+  const MP_APP_USR_TOKEN = 'APP_USR-0000000000000000-000000-zzqtokenficticio';
+
+  it.each(PRODUCTION_LIKE)(
+    'ENVIRONMENT=%j conta como produção: nome de teste do pagador (APRO) recusado no checkout, sem rede',
+    async (value) => {
+      const deps = buildDeps(
+        env({
+          ENVIRONMENT: value,
+          MERCADOPAGO_ACCESS_TOKEN: MP_APP_USR_TOKEN,
+          MERCADOPAGO_TEST_PAYER_FIRST_NAME: 'APRO',
+        }),
+      );
+
+      await expect(deps.paymentProvider.createPixCharge(chargeInput)).rejects.toThrow(
+        'in production',
+      );
+      expect(networkCalls).toEqual([]);
+    },
+  );
+
+  it.each(RELAXED)('ENVIRONMENT=%j leva o APRO ao checkout (sandbox)', async (value) => {
+    const deps = buildDeps(
+      env({
+        ENVIRONMENT: value,
+        MERCADOPAGO_ACCESS_TOKEN: MP_APP_USR_TOKEN,
+        MERCADOPAGO_TEST_PAYER_FIRST_NAME: 'APRO',
+      }),
+    );
+
+    // A resposta falsa não é uma order válida: só importa que a chamada saiu.
+    await deps.paymentProvider.createPixCharge(chargeInput).catch(() => {});
+
+    expect(networkCalls).toHaveLength(1);
+    expect(networkCalls[0]).toContain('api.mercadopago.com/v1/orders');
+  });
 });
 
 /** Pedido com cobrança pendente, para as rotas que tocam o gateway. */
@@ -247,6 +283,7 @@ describe('rotas em produção com credencial de teste', () => {
       level: 'error',
       event: 'config.test_credential',
       component: 'mercadopago',
+      error: 'test_access_token',
     });
   });
 

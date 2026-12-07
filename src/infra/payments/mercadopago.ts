@@ -41,6 +41,15 @@ const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
  */
 const TEST_TOKEN_PREFIX = 'TEST-';
 
+/**
+ * Nome "mágico" do pagador no sandbox: no teste de Pix da Orders API, a cobrança criada com
+ * `payer.first_name` = `APRO` é aprovada sozinha depois de um tempo (não dá para pagar o QR de
+ * teste com app de banco). Docs (lidas em 07/12/2026):
+ * https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/integration-test/pix
+ * Só letras maiúsculas e curto: é um código de teste, nunca o nome de uma pessoa.
+ */
+const TEST_PAYER_FIRST_NAME_PATTERN = /^[A-Z]{2,10}$/;
+
 export interface MercadoPagoOptions {
   /** `MERCADOPAGO_ACCESS_TOKEN` (de teste no sandbox, de produção em produção). */
   accessToken: string;
@@ -51,6 +60,13 @@ export interface MercadoPagoOptions {
    * Webhooks). Sem ela, todo webhook é recusado.
    */
   webhookSecret?: string;
+  /**
+   * `MERCADOPAGO_TEST_PAYER_FIRST_NAME` (só staging/dev, ex.: `APRO`): vai em
+   * `payer.first_name` para o sandbox decidir o resultado da cobrança. Em produção, definida
+   * conta como erro de configuração: o checkout falha (500 + log) em vez de mandar um nome
+   * de teste ao gateway real.
+   */
+  testPayerFirstName?: string;
   timeoutMs?: number;
   /** Injetável para teste; no Worker é o `fetch` global. */
   fetch?: typeof fetch;
@@ -77,6 +93,7 @@ export class MercadoPagoProvider implements PaymentProvider {
 
   async createPixCharge(input: CreatePixChargeInput): Promise<PixCharge> {
     const amount = centsToDecimal(input.amountCents);
+    const testPayerFirstName = this.testPayerFirstName();
     const body = {
       type: 'online',
       processing_mode: 'automatic',
@@ -84,7 +101,10 @@ export class MercadoPagoProvider implements PaymentProvider {
       // CONFERIR NO SANDBOX: se a Orders API aceita `description` neste nível (senão, 400).
       description: input.description,
       total_amount: amount,
-      payer: { email: input.payerEmail },
+      payer: {
+        email: input.payerEmail,
+        ...(testPayerFirstName ? { first_name: testPayerFirstName } : {}),
+      },
       transactions: {
         payments: [
           {
@@ -122,6 +142,34 @@ export class MercadoPagoProvider implements PaymentProvider {
     return verifyMercadoPagoSignature(request, this.options.webhookSecret ?? '', this.now());
   }
 
+  /**
+   * O nome de teste do pagador, validado a cada cobrança (como o token: no construtor, um
+   * erro derrubaria todas as rotas). Vazio = não manda `first_name`.
+   */
+  private testPayerFirstName(): string | undefined {
+    const value = (this.options.testPayerFirstName ?? '').trim();
+    if (!value) return undefined;
+    if (this.options.environment === 'production') {
+      // Mesmo evento da trava do token (um alerta só); `error` diz qual das duas disparou.
+      log.error({
+        event: 'config.test_credential',
+        component: 'mercadopago',
+        error: 'test_payer_first_name',
+      });
+      throw new Error('MERCADOPAGO_TEST_PAYER_FIRST_NAME is set in production');
+    }
+    if (!TEST_PAYER_FIRST_NAME_PATTERN.test(value)) {
+      // O valor não vai para o log: só qual configuração está errada.
+      log.error({
+        event: 'config.invalid',
+        component: 'mercadopago',
+        error: 'test_payer_first_name_format',
+      });
+      throw new Error('MERCADOPAGO_TEST_PAYER_FIRST_NAME must be 2 to 10 uppercase letters');
+    }
+    return value;
+  }
+
   private async request(
     method: 'GET' | 'POST',
     path: string,
@@ -135,7 +183,11 @@ export class MercadoPagoProvider implements PaymentProvider {
       this.options.environment === 'production' &&
       this.options.accessToken.startsWith(TEST_TOKEN_PREFIX)
     ) {
-      log.error({ event: 'config.test_credential', component: 'mercadopago' });
+      log.error({
+        event: 'config.test_credential',
+        component: 'mercadopago',
+        error: 'test_access_token',
+      });
       throw new Error('MERCADOPAGO_ACCESS_TOKEN is a test credential in production');
     }
 
