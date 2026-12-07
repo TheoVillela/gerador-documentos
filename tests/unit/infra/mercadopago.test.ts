@@ -844,6 +844,7 @@ describe('MercadoPagoProvider: travas de ambiente', () => {
       level: 'error',
       event: 'config.test_credential',
       component: 'mercadopago',
+      error: 'test_access_token',
     });
     expect(String(error.mock.calls[0]?.[0])).not.toContain(ACCESS_TOKEN);
   });
@@ -880,5 +881,117 @@ describe('MercadoPagoProvider: travas de ambiente', () => {
     const { port } = build(parseEnvironment(undefined), ACCESS_TOKEN);
 
     await expect(port.createPixCharge(input)).rejects.toThrow('test credential');
+  });
+});
+
+describe('MercadoPagoProvider: nome de teste do pagador (sandbox)', () => {
+  const APP_USR_TOKEN = 'APP_USR-0000000000000000-000000-zzqficticio';
+
+  function build(environment: AppEnvironment, testPayerFirstName?: string) {
+    const fetchSpy = fakeFetch(() => json(orderCreated(), 201));
+    const port = new MercadoPagoProvider({
+      environment,
+      accessToken: APP_USR_TOKEN,
+      testPayerFirstName,
+      fetch: fetchSpy,
+    });
+    const sentPayer = () => JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)).payer;
+    return { port, fetchSpy, sentPayer };
+  }
+
+  it.each(['staging', 'development'] as const)(
+    '%s com APRO: manda payer.first_name junto do e-mail',
+    async (environment) => {
+      const { port, sentPayer } = build(environment, 'APRO');
+
+      await port.createPixCharge(input);
+
+      expect(sentPayer()).toEqual({ email: EMAIL, first_name: 'APRO' });
+    },
+  );
+
+  it.each([undefined, '', '   '])(
+    'sem o nome (%j): payer só com o e-mail, como antes',
+    async (value) => {
+      const { port, sentPayer } = build('staging', value);
+
+      await port.createPixCharge(input);
+
+      expect(sentPayer()).toEqual({ email: EMAIL });
+    },
+  );
+
+  it('espaços em volta são ignorados', async () => {
+    const { port, sentPayer } = build('staging', ' APRO ');
+
+    await port.createPixCharge(input);
+
+    expect(sentPayer().first_name).toBe('APRO');
+  });
+
+  it('produção com o nome definido: erro de configuração (500), log error, sem rede', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { port, fetchSpy } = build('production', 'APRO');
+
+    const err = await port.createPixCharge(input).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(PaymentProviderError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toEqual({
+      level: 'error',
+      event: 'config.test_credential',
+      component: 'mercadopago',
+      error: 'test_payer_first_name',
+    });
+  });
+
+  it('ENVIRONMENT ausente = produção: também recusa o nome de teste', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { port, fetchSpy } = build(parseEnvironment(undefined), 'APRO');
+
+    await expect(port.createPixCharge(input)).rejects.toThrow('in production');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('produção sem o nome: segue normal (a trava não afeta o caminho real)', async () => {
+    const { port, fetchSpy, sentPayer } = build('production');
+
+    await port.createPixCharge(input);
+
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(sentPayer()).toEqual({ email: EMAIL });
+  });
+
+  it.each(['apro', 'A', 'APROVADOAGORA', 'Maria Silva', 'APRO;', 'ÁPRO'])(
+    'valor fora do formato (%j): erro de configuração, sem rede',
+    async (value) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { port, fetchSpy } = build('staging', value);
+
+      await expect(port.createPixCharge(input)).rejects.toThrow('uppercase letters');
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toEqual({
+        level: 'error',
+        event: 'config.invalid',
+        component: 'mercadopago',
+        error: 'test_payer_first_name_format',
+      });
+      expect(String(error.mock.calls[0]?.[0])).not.toContain(value);
+    },
+  );
+
+  it('a consulta do webhook (getCharge) não depende do nome, nem em produção', async () => {
+    const fetchSpy = fakeFetch(() =>
+      json(orderCreated({ status: 'action_required', status_detail: 'waiting_transfer' })),
+    );
+    const port = new MercadoPagoProvider({
+      environment: 'production',
+      accessToken: APP_USR_TOKEN,
+      testPayerFirstName: 'APRO',
+      fetch: fetchSpy,
+    });
+
+    await expect(port.getCharge(ORDER_ID)).resolves.toMatchObject({ providerRef: ORDER_ID });
   });
 });

@@ -130,6 +130,9 @@
         "PURGE_MAX_ORDERS_PER_RUN": "40",
         "SITE_URL": "https://gerador-documentos-staging.ville-theo.workers.dev",
         "EMAIL_FROM": "DocGen <onboarding@resend.dev>",
+        // Nome "mágico" do sandbox do Mercado Pago: a cobrança Pix criada com ele é aprovada
+        // sozinha (src/infra/payments/mercadopago.ts). NUNCA no topo: em produção é recusado.
+        "MERCADOPAGO_TEST_PAYER_FIRST_NAME": "APRO",
       },
       // Bindings não são herdados: os mesmos limitadores, com namespace próprio (2001+).
       "ratelimits": [

@@ -16,6 +16,9 @@ MERCADOPAGO_ACCESS_TOKEN=
 # Webhook do Mercado Pago: assinatura secreta (Suas integrações → Webhooks → assinatura
 # secreta) da aplicação de TESTE. Sem ela, todo webhook é recusado (401); o resto funciona.
 MERCADOPAGO_WEBHOOK_SECRET=
+# Opcional, só fora de produção: `APRO` faz o sandbox aprovar sozinho o Pix criado (o QR de
+# teste não é pagável com app de banco). Vazio = cobrança fica pendente até vencer.
+MERCADOPAGO_TEST_PAYER_FIRST_NAME=
 #
 # E-mail do link do pedido: Resend (resend.com → API Keys). Sem a chave, o envio é
 # pulado com log warn `email.skipped` (o resto funciona). Com o remetente padrão
