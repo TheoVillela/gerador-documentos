@@ -94,7 +94,8 @@
   "triggers": {
     // Limpeza LGPD de hora em hora (minuto 0): os prazos de 48 h (sem pagamento) e
     // 30 dias (pago) são cumpridos com no máximo ~1 h de atraso.
-    "crons": ["0 * * * *"],
+    // De 5 em 5 min: alerta de pedido pago sem PDF (src/scheduled.ts escolhe pelo cron).
+    "crons": ["0 * * * *", "*/5 * * * *"],
   },
   // Sem "database_id": o Wrangler cria o banco no primeiro deploy (provisionamento automático).
   // Localmente, o `npm run dev` usa um SQLite em .wrangler/.
@@ -182,8 +183,8 @@
           "simple": { "limit": 30, "period": 60 },
         },
       ],
-      // De hora em hora, como em produção.
-      "triggers": { "crons": ["0 * * * *"] },
+      // Os mesmos gatilhos de produção (limpeza de hora em hora, alerta de 5 em 5 min).
+      "triggers": { "crons": ["0 * * * *", "*/5 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",

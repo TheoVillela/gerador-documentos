@@ -1,8 +1,15 @@
 /**
- * Cron (`scheduled()` do Worker): limpeza dos dados vencidos (LGPD), de hora em hora.
+ * Cron (`scheduled()` do Worker), dois gatilhos no wrangler.jsonc:
+ * - `0 * * * *` (de hora em hora): limpeza dos dados vencidos (LGPD);
+ * - `STUCK_ALERT_CRON` (de 5 em 5 min): alerta de pedido pago sem PDF entregue.
+ * No minuto 0 os dois disparam, cada um com o seu `controller.cron`.
  * Fica fora do `worker.ts` para ser testável sem o handler do Astro.
  */
-import { buildPurgeDeps } from './api/deps';
+import { buildAlertDeps, buildPurgeDeps } from './api/deps';
+import {
+  alertStuckDeliveries,
+  type AlertStuckDeliveriesDeps,
+} from './domain/use-cases/alert-stuck-deliveries';
 import {
   purgeExpiredOrders,
   type PurgeExpiredOrdersDeps,
@@ -99,4 +106,65 @@ export function handleScheduled(
   const options = purgeOptionsFor(parseMaxOrdersPerRun(env.PURGE_MAX_ORDERS_PER_RUN));
   // `waitUntil`: o Worker continua vivo até a limpeza terminar.
   ctx.waitUntil(runPurge(build(env), options));
+}
+
+/** Expressão do gatilho do alerta no wrangler.jsonc (o teste confere que é a mesma). */
+export const STUCK_ALERT_CRON = '*/5 * * * *';
+/** Expressão do gatilho da limpeza no wrangler.jsonc. */
+export const PURGE_CRON = '0 * * * *';
+
+export interface ScheduledBuilders {
+  purge?: (env: Env) => PurgeExpiredOrdersDeps;
+  alert?: (env: Env) => AlertStuckDeliveriesDeps;
+}
+
+/**
+ * Escolhe a tarefa pelo gatilho. Qualquer gatilho que não seja o do alerta roda a limpeza:
+ * um cron renomeado no wrangler.jsonc sem mexer aqui não pode parar a limpeza LGPD em silêncio.
+ */
+export function dispatchScheduled(
+  cron: string,
+  env: Env,
+  ctx: Pick<ExecutionContext, 'waitUntil'>,
+  builders: ScheduledBuilders = {},
+): void {
+  if (cron === STUCK_ALERT_CRON) {
+    ctx.waitUntil(runStuckDeliveryAlert((builders.alert ?? buildAlertDeps)(env)));
+    return;
+  }
+  handleScheduled(env, ctx, builders.purge);
+}
+
+/**
+ * Roda o alerta e loga. Só ids, minutos, contagens e nome do erro: nada pessoal.
+ * `delivery.stuck` sai a cada execução enquanto o pedido estiver parado (o e-mail, não).
+ */
+export async function runStuckDeliveryAlert(deps: AlertStuckDeliveriesDeps): Promise<void> {
+  try {
+    const result = await alertStuckDeliveries(deps);
+    for (const item of result.stuck) {
+      log.error({
+        event: 'delivery.stuck',
+        order_id: item.orderId,
+        stuck_minutes: item.stuckMinutes,
+      });
+    }
+    for (const failure of result.emailFailures) {
+      log.error({
+        event: 'alert.email_failed',
+        order_id: failure.orderId,
+        error: errorName(failure.cause),
+      });
+    }
+    if (result.stuck.length > 0 && !deps.alert) {
+      // Sem destino configurado, o alerta existe só no log.
+      log.warn({ event: 'alert.email_skipped', error: 'alert_email_not_configured' });
+    }
+    if (result.truncated) {
+      log.warn({ event: 'delivery.stuck_truncated', count: result.stuck.length });
+    }
+  } catch (err) {
+    log.error({ event: 'cron.stuck_alert_crashed', error: errorName(err) });
+    throw err;
+  }
 }

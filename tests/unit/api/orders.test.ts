@@ -752,6 +752,21 @@ describe('GET /api/orders/current/preview', () => {
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
   });
 
+  it('prévia gerada: log order.previewed (etapa do funil) só com ids, sem token nem dado', async () => {
+    const { api, orders } = setup();
+    const { token, order } = await seedOrder(orders);
+
+    await getPreview(api, `Bearer ${token}`);
+
+    const previewed = allLogLines()
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.event === 'order.previewed');
+    expect(previewed).toEqual([
+      { level: 'info', event: 'order.previewed', order_id: order.id, template_id: 'recibo' },
+    ]);
+    expect(allLogLines().join(' ')).not.toContain(token);
+  });
+
   it.each([
     ['sem token', undefined],
     ['token mal formado', 'Bearer lixo'],

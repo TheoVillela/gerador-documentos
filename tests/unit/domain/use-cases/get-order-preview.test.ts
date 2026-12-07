@@ -60,7 +60,13 @@ describe('getOrderPreview', () => {
 
     const result = await getOrderPreview(token, deps);
 
-    expect(result).toEqual({ ok: true, pdf: PDF, filename: 'recibo-previa.pdf' });
+    expect(result).toEqual({
+      ok: true,
+      pdf: PDF,
+      filename: 'recibo-previa.pdf',
+      orderId: order.id,
+      templateId: 'recibo',
+    });
     expect(v1.generate).toHaveBeenCalledWith(order.formData, {
       preview: true,
       createdAt: CRIADO_EM,

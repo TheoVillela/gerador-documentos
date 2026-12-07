@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lte } from 'drizzle-orm';
 import { orders, payments } from '../../db/schema';
 import type { Payment } from '../../domain/payments/payment';
-import type { ConfirmPaymentResult, PaymentRepository } from '../../domain/ports';
+import type { ConfirmPaymentResult, PaymentRepository, StuckDeliveryRef } from '../../domain/ports';
 import { changesOf, type Db } from './db';
 import { paymentFromRow, paymentToRow } from './mappers';
 
@@ -84,6 +84,31 @@ export class D1PaymentRepository implements PaymentRepository {
     const payment = await this.findByProviderRef(providerRef);
     if (!payment) return 'unknown_payment';
     return payment.status === 'paid' ? 'already_processed' : 'payment_not_pending';
+  }
+
+  /**
+   * Usa o índice `orders_status_idx` (só os poucos pedidos em `paid`) e o
+   * `payments_order_id_idx`: sem eles, o D1 leria as tabelas inteiras a cada 5 min (cobra
+   * por linha lida, não por linha devolvida).
+   */
+  async listStuckDeliveries(paidBefore: Date, limit: number): Promise<StuckDeliveryRef[]> {
+    const rows = await this.db
+      .select({ orderId: payments.orderId, paidAt: payments.paidAt })
+      .from(payments)
+      .innerJoin(orders, eq(orders.id, payments.orderId))
+      .where(
+        and(
+          eq(orders.status, 'paid'),
+          eq(payments.status, 'paid'),
+          isNotNull(payments.paidAt),
+          lte(payments.paidAt, paidBefore),
+        ),
+      )
+      .orderBy(asc(payments.paidAt), asc(payments.id))
+      .limit(limit);
+    return rows.flatMap((row) =>
+      row.paidAt ? [{ orderId: row.orderId, paidAt: row.paidAt }] : [],
+    );
   }
 
   /** O pedido ainda aguardava pagamento, mas com `price_cents` diferente do pagamento? */

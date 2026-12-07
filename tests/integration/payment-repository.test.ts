@@ -350,4 +350,51 @@ describe('D1PaymentRepository (D1 real, em memória)', () => {
       expect(await statusDoPedido(pedido.id)).toBe('awaiting_payment');
     });
   });
+
+  describe('listStuckDeliveries', () => {
+    const CORTE = new Date('2026-12-02T12:10:00.000Z');
+
+    async function pagoEm(
+      status: OrderStatus,
+      paidAt: Date | null,
+      pagamento: 'paid' | 'pending' = 'paid',
+    ) {
+      const pedido = await pedidoFicticio({ status });
+      await ordersRepo.create(pedido);
+      await repo.create(pagamentoFicticio(pedido.id, { status: pagamento, paidAt }));
+      return pedido;
+    }
+
+    it('só pedido `paid` com pagamento `paid` confirmado até o corte, mais antigo primeiro', async () => {
+      const recente = await pagoEm('paid', new Date('2026-12-02T12:09:00.000Z'));
+      const antigo = await pagoEm('paid', new Date('2026-12-02T12:00:00.000Z'));
+      const noCorte = await pagoEm('paid', CORTE);
+      await pagoEm('paid', new Date('2026-12-02T12:10:00.001Z')); // depois do corte
+      await pagoEm('delivered', new Date('2026-12-02T12:00:00.000Z')); // já entregue
+      await pagoEm('expired', new Date('2026-12-02T12:00:00.000Z')); // limpo pela LGPD
+      await pagoEm('paid', null, 'pending'); // pagamento não confirmado
+
+      const lista = await repo.listStuckDeliveries(CORTE, 10);
+
+      expect(lista).toEqual([
+        { orderId: antigo.id, paidAt: new Date('2026-12-02T12:00:00.000Z') },
+        { orderId: recente.id, paidAt: new Date('2026-12-02T12:09:00.000Z') },
+        { orderId: noCorte.id, paidAt: CORTE },
+      ]);
+    });
+
+    it('respeita o limite', async () => {
+      for (let i = 0; i < 3; i++) await pagoEm('paid', new Date('2026-12-02T12:00:00.000Z'));
+
+      expect(await repo.listStuckDeliveries(CORTE, 2)).toHaveLength(2);
+    });
+
+    it('devolve só id e data (nada do pedido)', async () => {
+      await pagoEm('paid', new Date('2026-12-02T12:00:00.000Z'));
+
+      const [item] = await repo.listStuckDeliveries(CORTE, 10);
+
+      expect(Object.keys(item ?? {}).sort()).toEqual(['orderId', 'paidAt']);
+    });
+  });
 });
