@@ -122,14 +122,13 @@
           "RESEND_API_KEY",
         ],
       },
-      // "vars" não são herdadas. PLACEHOLDER: o hostname do staging (*.workers.dev ou
-      // subdomínio) em TURNSTILE_ALLOWED_HOSTNAMES e a URL https dele em SITE_URL, quando a
-      // conta Cloudflare existir (issue do staging).
+      // "vars" não são herdadas. Hostname do staging: <name>.<subdomínio da conta>.workers.dev
+      // (muda se o "name" acima ou o subdomínio da conta mudarem).
       "vars": {
         "ENVIRONMENT": "staging",
-        "TURNSTILE_ALLOWED_HOSTNAMES": "",
+        "TURNSTILE_ALLOWED_HOSTNAMES": "gerador-documentos-staging.ville-theo.workers.dev",
         "PURGE_MAX_ORDERS_PER_RUN": "40",
-        "SITE_URL": "",
+        "SITE_URL": "https://gerador-documentos-staging.ville-theo.workers.dev",
         "EMAIL_FROM": "DocGen <onboarding@resend.dev>",
       },
       // Bindings não são herdados: os mesmos limitadores, com namespace próprio (2001+).
