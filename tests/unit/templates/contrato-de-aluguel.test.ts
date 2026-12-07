@@ -32,6 +32,7 @@ import {
   watermarks,
 } from '../helpers/template-pdf';
 import { PDF_TEST_TIMEOUT_MS } from '../helpers/timeouts';
+import { DOCUMENT_PRICE_CENTS } from '../../../src/domain/pricing';
 
 /**
  * Entrada como vem do formulário (com máscara). Dados fictícios. A caução pede
@@ -522,13 +523,13 @@ describe(
 );
 
 describe('contrato de aluguel: registro', () => {
-  it('versão 1, R$ 9,90, nome e descrição', () => {
+  it('versão 1, preço único, nome e descrição', () => {
     expect(templates.latest('contrato-de-aluguel')).toBe(contratoDeAluguel);
     expect(templates.get('contrato-de-aluguel', 1)).toBe(contratoDeAluguel);
     expect(contratoDeAluguel.meta).toMatchObject({
       id: 'contrato-de-aluguel',
       version: 1,
-      priceCents: 990,
+      priceCents: DOCUMENT_PRICE_CENTS,
       name: 'Contrato de aluguel',
     });
   });

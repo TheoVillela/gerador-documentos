@@ -31,6 +31,7 @@ import {
   watermarks,
 } from '../helpers/template-pdf';
 import { PDF_TEST_TIMEOUT_MS } from '../helpers/timeouts';
+import { DOCUMENT_PRICE_CENTS } from '../../../src/domain/pricing';
 
 /** O campo de vencimento que cada forma de pagamento exige (o `check` cobra). */
 const DUE_BY_SCHEDULE: Record<string, Record<string, unknown>> = {
@@ -461,13 +462,13 @@ describe(
 );
 
 describe('prestação de serviços: registro', () => {
-  it('versão 1, R$ 9,90, nome', () => {
+  it('versão 1, preço único, nome', () => {
     expect(templates.latest('prestacao-de-servicos')).toBe(prestacaoDeServicos);
     expect(templates.get('prestacao-de-servicos', 1)).toBe(prestacaoDeServicos);
     expect(prestacaoDeServicos.meta).toMatchObject({
       id: 'prestacao-de-servicos',
       version: 1,
-      priceCents: 990,
+      priceCents: DOCUMENT_PRICE_CENTS,
       name: 'Contrato de prestação de serviços',
     });
   });

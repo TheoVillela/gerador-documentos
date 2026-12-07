@@ -31,7 +31,7 @@ import './DocumentForm.css';
 
 interface Props {
   templateId: string;
-  /** Preço já formatado ("R$ 9,90"). */
+  /** Preço já formatado ("R$ 1,99"). */
   priceLabel: string;
   fields: FieldMeta[];
   turnstileSiteKey: string;
