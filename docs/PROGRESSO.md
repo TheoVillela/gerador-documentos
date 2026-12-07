@@ -48,10 +48,15 @@ Atualize este arquivo no fim de cada sessão.
 - Visual e nome decididos (#10): DocGen, identidade do Figma do Theo. Protótipo das telas aprovado em 03/12/2026. Documento por IA fica para depois do MVP (M6, #24 a #28).
 
 ## Próximo passo
-Feito em 07/12: staging no ar pelo CI, fluxo completo validado no sandbox (recibo: Pix aprovado, PDF e e-mail ok).
-1. Eu: testes ponta a ponta (T20, Playwright contra o staging).
+Onde paramos (07/12/2026): staging no ar pelo CI; fluxo completo validado no sandbox (recibo: Pix aprovado em ~5 s, PDF e e-mail ok; amigos também testaram); T19 (alerta de entrega parada + funil) mergeada. Custos conferidos: no Workers Free, Workers e D1 param no limite (não cobram); só o R2 cobra o excedente, e o volume atual fica muito abaixo do grátis.
+1. Eu, quando o Theo liberar a dependência `@playwright/test`: testes ponta a ponta (T20, contra o staging).
 2. Theo, decisões e ações para a produção (T21): nome e domínio `.com.br`, preço, plano Workers; mandar os 4 modelos para revisão de um advogado; preencher `[CONTROLADOR]` e `[E-MAIL DE CONTATO]`.
-3. Theo: testar o contrato de aluguel até o pagamento no staging (CPU na entrega → decide o plano Workers); monitor do UptimeRobot em `https://gerador-documentos-staging.ville-theo.workers.dev/api/health`; `ALERT_EMAIL_TO` no staging.
+3. Theo, rápidas:
+   - alerta de orçamento de US$ 1 na Cloudflare (Manage Account → Billing → Budget alerts; só avisa, não bloqueia);
+   - testar o contrato de aluguel até o pagamento no staging (CPU na entrega → decide o plano Workers);
+   - monitor do UptimeRobot em `https://gerador-documentos-staging.ville-theo.workers.dev/api/health`;
+   - `npx wrangler secret put ALERT_EMAIL_TO --env staging` (e-mail da conta Resend);
+   - no `.dev.vars`: `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `RESEND_API_KEY` (só para testar pagamento local).
 4. Dependabot: Vitest 5 e TypeScript 7 (PRs abertos), antes do lançamento.
 5. Proteger o staging (Cloudflare Access): com o APRO, qualquer um com a URL baixa PDF sem pagar.
 6. Antes da produção: o checklist de produção em `docs/architecture.md` §8 e §10 (#21).
