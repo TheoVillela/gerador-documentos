@@ -18,7 +18,7 @@ Atualize este arquivo no fim de cada sessão.
 
 - [x] T03. Adaptadores Cloudflare: D1, R2 e health (02/12/2026). `src/infra/d1` (repositórios com compare-and-set, `confirmPayment` em `batch`), `R2FileStorage`, `systemClock`, composition root em `src/api/deps.ts`, `createApi(build)`, `/api/health` com timeout. Binding R2 `FILES`. 228 testes no total. O test-engineer achou um bug na ordem do batch do `confirmPayment` (webhook repetido mudava o pedido em silêncio): corrigido, com teste de regressão. Revisões: aprovadas com ressalvas, corrigidas (`unknown_payment`/`payment_not_pending`, `erasePersonalData` com compare-and-set no `pdf_key`, health com `head` e log só do nome do erro). Checklist de deploy (bucket privado, ciclo de vida) em `architecture.md` seção 8.
 
-- [ ] #8 (T04). Staging na Cloudflare: **pulada por enquanto** (precisa da conta Cloudflare e do token; ação do Theo).
+- [x] #8 (T04). Staging na Cloudflare (07/12/2026, em revisão). No ar em `https://gerador-documentos-staging.ville-theo.workers.dev` (`/api/health` 200, cabeçalhos de segurança presentes, `Authorization` aparece como `REDACTED` no `wrangler tail`). Conta, token do CI (3 permissões, 1 ano), widget do Turnstile de staging, aplicação `DocGenTheo` no Mercado Pago (credenciais de teste + webhook apontado para `/api/webhooks/pix`) e chave do Resend (só envio) criados pelo Theo. D1 e R2 de staging (ENAM) criados, migrations aplicadas; CI roda as migrations antes do deploy. Primeiro deploy à mão com `--secrets-file`. Erro no caminho: `CLOUDFLARE_ENV` ficou no terminal do PowerShell e o deploy saiu como `...-staging-staging` (apagado; ver `architecture.md` §10). Conceito: menor privilégio no token, rotação de segredo exposto, escopo de variável de ambiente. **Falta:** monitor do UptimeRobot no `/api/health` (ação do Theo) e o teste no sandbox.
 
 - [x] T05. Templates e validadores brasileiros (02/12/2026). `src/domain/validation/br.ts` (CPF, CNPJ alfanumérico, CEP, BRL, data, texto em allowlist explícita com limpeza de texto colado), `fields.ts` (helpers de campo com metadados + schema, `optional`, `schemaFromFields`), `src/domain/templates.ts` (`defineTemplate` monta o schema e expõe só `generate`, que valida antes de desenhar), `src/templates/registry.ts` (registro vazio). 578 testes no total. Revisões: aprovadas com ressalvas, corrigidas. Pendências anotadas no backlog (T06 glifos da fonte, T07 formatadores, T08 formato do erro, T16 campos condicionais). Atenção: a ferramenta de escrita converte `\uXXXX` em caracteres literais; conferir regexes depois de editar.
 
@@ -46,9 +46,11 @@ Atualize este arquivo no fim de cada sessão.
 - Visual e nome decididos (#10): DocGen, identidade do Figma do Theo. Protótipo das telas aprovado em 03/12/2026. Documento por IA fica para depois do MVP (M6, #24 a #28).
 
 ## Próximo passo
-1. Fechar as páginas de SEO (#29): revisão dos textos pelo Theo e merge.
-2. Em paralelo, ações do Theo para subir o staging (#8, T04): criar a conta Cloudflare e um token de API com escopo mínimo (Workers, D1 e R2 da conta; segredo `CLOUDFLARE_API_TOKEN` e variável `CLOUDFLARE_ACCOUNT_ID` no GitHub); credenciais de **teste** do Mercado Pago (Access Token e assinatura secreta do webhook) e chave do Resend; preencher `SITE_URL` do staging. No primeiro deploy, mandar os segredos com `--secrets-file` (ver a entrada da #15). Com o staging no ar, fazer o teste no sandbox (pontos `CONFERIR NO SANDBOX`, "Exceeded CPU" na entrega).
-3. Antes da produção: o checklist de produção em `docs/architecture.md` §8 (conta, bucket privado, ciclo de vida, alertas) e §10 (sandbox do webhook, domínio verificado no Resend, #21).
+1. Merge do PR do staging: o CI faz o primeiro deploy automático (confere o caminho do CI de ponta a ponta).
+2. Teste no sandbox, no staging: pontos `CONFERIR NO SANDBOX` (webhook do Mercado Pago), "Exceeded CPU" na entrega do PDF e o e-mail do Resend (só chega no e-mail da conta Resend).
+3. Ação do Theo: monitor do UptimeRobot em `https://gerador-documentos-staging.ville-theo.workers.dev/api/health`. Local: pôr `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` e `RESEND_API_KEY` no `.dev.vars`.
+4. Dependabot: Vitest 5 e TypeScript 7 (PRs abertos), depois do staging estável.
+5. Antes da produção: o checklist de produção em `docs/architecture.md` §8 e §10 (#21).
 
 ## Em aberto
 - Gateway Pix: Mercado Pago, Orders API (decidido em 03/12/2026; API escolhida em 04/12/2026).
@@ -56,7 +58,6 @@ Atualize este arquivo no fim de cada sessão.
 - Nome do site e domínio.
 - Plano Workers Paid (US$ 5/mês): os números de CPU da T06 indicam que vai precisar; confirmar no staging.
 - Deploy de produção por tag/release: configurar no CI quando o staging estiver no ar.
-- Conta Cloudflare + token para o deploy de staging (variável `CLOUDFLARE_ACCOUNT_ID` e segredo `CLOUDFLARE_API_TOKEN` no GitHub).
 
 ## Notas
 - O projeto fica fora do OneDrive de propósito (sincronização quebra `node_modules` e `.git`).
