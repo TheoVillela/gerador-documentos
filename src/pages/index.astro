@@ -19,13 +19,20 @@ const price = formatBrl(DOCUMENT_PRICE_CENTS);
 >
   <section class="container hero">
     <div class="hero__text">
-      <p class="hero__badge">Sem cadastro. {price} por documento, só se baixar.</p>
+      <p class="hero__badge">Sem cadastro. Você só paga o que baixar.</p>
       <h1>
         Documentos prontos, <span class="accent">sem complicação.</span>
       </h1>
       <p class="muted hero__lead">
         Preencha, veja a prévia, pague com Pix e baixe o PDF. Sem pagamento, seus dados são apagados
         em 48 horas; com pagamento, em 30 dias.
+      </p>
+      <p class="hero__price">
+        <span class="hero__price-value">{price}</span>
+        <span class="hero__price-text">
+          <strong>por documento</strong>
+          <span>Mesmo preço para todos. Pague com Pix.</span>
+        </span>
       </p>
     </div>
 
@@ -93,6 +100,42 @@ const price = formatBrl(DOCUMENT_PRICE_CENTS);
   .hero__lead {
     margin: 0;
     font-size: 17px;
+  }
+
+  .hero__price {
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    margin: 24px 0 0;
+    padding: 14px 22px;
+    border-radius: var(--radius-lg);
+    background: var(--primary);
+    color: #fff;
+    box-shadow: 0 8px 24px rgb(22 58 49 / 22%);
+  }
+
+  .hero__price-value {
+    font-family: var(--font-accent);
+    font-size: 48px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .hero__price-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-left: 16px;
+    border-left: 1px solid rgb(255 255 255 / 30%);
+  }
+
+  .hero__price-text strong {
+    font-size: 17px;
+  }
+
+  .hero__price-text span {
+    font-size: 13px;
+    color: var(--mint);
   }
 
   .documents__title {
@@ -172,6 +215,10 @@ const price = formatBrl(DOCUMENT_PRICE_CENTS);
 
     .hero h1 {
       font-size: 56px;
+    }
+
+    .hero__price-value {
+      font-size: 60px;
     }
 
     .how__steps {
